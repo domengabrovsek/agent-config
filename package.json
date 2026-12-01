@@ -33,7 +33,7 @@
     "@earendil-works/pi-tui": "*"
   },
   "devDependencies": {
-    "@types/node": "22.19.1",
+    "@types/node": "26.6.6",
     "typescript": "7.0.2"
   }
 }
