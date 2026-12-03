@@ -6,8 +6,8 @@
 #
 # Usage: worktree-fill-protected.sh <main-checkout>/.claude/worktrees/<slug>
 #
-# The sandbox denies agent writes to .husky and to .claude settings, hooks,
-# skills, agents, and commands under ~/dev, so the main checkout's copies of
+# The sandbox denies agent writes to .husky and to .claude settings and hooks
+# under ~/dev, so the main checkout's copies of
 # those files are user-trusted. The script copies each listed path from the
 # main checkout to the same path in the worktree, so the agent never chooses
 # the content. repo-worktree.sh writes the list to the worktree's admin dir
@@ -83,7 +83,7 @@ LIST="$ADMIN/fill-protected"
 [ -f "$LIST" ] && [ ! -L "$LIST" ] || die "no file list at $LIST; run repo-worktree.sh first"
 
 # Mirrors the ~/dev write denies in settings.json and PROTECTED_RE in repo-worktree.sh.
-PROTECTED_RE='(^|/)\.husky(/|$)|(^|/)\.claude/(settings\.json|settings\.local\.json)$|(^|/)\.claude/(hooks|skills|agents|commands)/'
+PROTECTED_RE='(^|/)\.husky(/|$)|(^|/)\.claude/(settings\.json|settings\.local\.json)$|(^|/)\.claude/hooks/'
 
 # enter_dest <relative dir>: cds into WT/<dir>, creating each component, and
 # checks the real path at every step.

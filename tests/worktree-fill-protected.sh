@@ -35,10 +35,10 @@ EOF
 
 # seed_repo <dir>: a repo tracking a hook, a skill, settings, and a plain file.
 seed_repo() {
-  mkdir -p "$1/.husky" "$1/.claude/skills/x" "$1/src"
+  mkdir -p "$1/.husky" "$1/.claude/hooks/x" "$1/src"
   printf 'npm test\n' > "$1/.husky/pre-commit"
   chmod +x "$1/.husky/pre-commit"
-  printf 'skill\n' > "$1/.claude/skills/x/SKILL.md"
+  printf 'skill\n' > "$1/.claude/hooks/x/SKILL.md"
   printf '{}\n' > "$1/.claude/settings.json"
   printf 'plain\n' > "$1/src/a.txt"
   make_repo "$1"
@@ -79,7 +79,7 @@ mkdir -p "$VICTIM"
 new_worktree "$REPO" linkdir
 rm -rf "$WT/.claude"
 ln -s "$VICTIM" "$WT/.claude"
-expect_exit --says ".claude/skills/x/SKILL.md" "skips paths under a symlinked dir" 3 fill "$WT"
+expect_exit --says ".claude/hooks/x/SKILL.md" "skips paths under a symlinked dir" 3 fill "$WT"
 check "nothing lands in the symlink target" [ -z "$(ls -A "$VICTIM")" ]
 check "the skip prints a ! command" says "checkout HEAD --"
 check "the unlinked hook is still filled" [ -f "$WT/.husky/pre-commit" ]
@@ -94,7 +94,7 @@ check "the symlink target keeps its content" [ "$(cat "$VICTIM/target")" = keep 
 
 # List entries that are not protected, or escape the tree, are skipped.
 new_worktree "$REPO" badlist
-printf '%s\n' src/a.txt ../../../victim/target .claude/skills/../../src/a.txt > "$(list_of "$WT")"
+printf '%s\n' src/a.txt ../../../victim/target .claude/hooks/../../src/a.txt > "$(list_of "$WT")"
 expect_exit --says "src/a.txt" "skips unprotected and escaping entries" 3 fill "$WT"
 check "the target stays untouched" [ "$(cat "$VICTIM/target")" = keep ]
 
@@ -102,12 +102,12 @@ check "the target stays untouched" [ "$(cat "$VICTIM/target")" = keep ]
 LINKSRC="$DEV/linksrc"
 seed_repo "$LINKSRC"
 new_worktree "$LINKSRC" src
-rm -rf "$LINKSRC/.claude/skills/x"
+rm -rf "$LINKSRC/.claude/hooks/x"
 mkdir -p "$TEST_ROOT/agent-skill"
 printf 'skill\n' > "$TEST_ROOT/agent-skill/SKILL.md"
-ln -s "$TEST_ROOT/agent-skill" "$LINKSRC/.claude/skills/x"
-expect_exit --says ".claude/skills/x/SKILL.md" "skips a source under a symlinked dir" 3 fill "$WT"
-check "the linked skill is not copied" [ ! -e "$WT/.claude/skills/x/SKILL.md" ]
+ln -s "$TEST_ROOT/agent-skill" "$LINKSRC/.claude/hooks/x"
+expect_exit --says ".claude/hooks/x/SKILL.md" "skips a source under a symlinked dir" 3 fill "$WT"
+check "the linked skill is not copied" [ ! -e "$WT/.claude/hooks/x/SKILL.md" ]
 
 # Refusals before any copy.
 OUTSIDE="$TEST_ROOT/outside"
