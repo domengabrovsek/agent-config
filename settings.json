@@ -554,6 +554,9 @@
         "~/dev/**/.claude/settings.json",
         "~/dev/**/.claude/settings.local.json",
         "~/dev/**/.claude/hooks",
+        "~/dev/**/.claude/skills",
+        "~/dev/**/.claude/agents",
+        "~/dev/**/.claude/commands",
         "~/dev/**/.husky"
       ],
       "allowRead": [

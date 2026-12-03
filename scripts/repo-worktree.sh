@@ -12,8 +12,8 @@
 # one absolute path per line. The SessionEnd cleanup hook reads that file and
 # prunes merged worktrees in each listed repo.
 #
-# The sandbox denies writes to .husky and to .claude settings and hooks under
-# ~/dev. For a base that tracks any of them, the
+# The sandbox denies writes to .husky and to .claude settings, hooks, skills,
+# agents, and commands under ~/dev. For a base that tracks any of them, the
 # script checks out every other file, lists the protected files that match the
 # main checkout's copies, and exits 4. The caller then runs
 # worktree-fill-protected.sh <worktree>, which copies them outside the sandbox.
@@ -113,7 +113,7 @@ fi
 git -C "$MAIN" rev-parse --verify --quiet "$START^{commit}" >/dev/null || die "base is not a commit: $START"
 
 # Mirrors the ~/dev write denies in settings.json and worktree-fill-protected.sh.
-PROTECTED_RE='(^|/)\.husky(/|$)|(^|/)\.claude/(settings\.json|settings\.local\.json)$|(^|/)\.claude/hooks/'
+PROTECTED_RE='(^|/)\.husky(/|$)|(^|/)\.claude/(settings\.json|settings\.local\.json)$|(^|/)\.claude/(hooks|skills|agents|commands)/'
 PROTECTED=""
 if [ "$ALLOW_PROTECTED" -eq 0 ]; then
   PROTECTED=$(git -C "$MAIN" ls-tree -r --name-only "$START" | grep -E "$PROTECTED_RE" || true)

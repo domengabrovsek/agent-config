@@ -93,19 +93,19 @@ check ".git/config unchanged" [ "$(cat "$CLONE/.git/config")" = "$CONFIG_BEFORE"
 # A base that tracks a sandbox-protected path gets every other file, and the
 # matching protected files are listed for worktree-fill-protected.sh.
 HUSKY="$TEST_ROOT/husky"
-mkdir -p "$HUSKY/.husky" "$HUSKY/.claude/hooks/x" "$HUSKY/src/.husky-notes"
+mkdir -p "$HUSKY/.husky" "$HUSKY/.claude/skills/x" "$HUSKY/src/.husky-notes"
 printf 'npm test\n' > "$HUSKY/.husky/pre-commit"
-printf 'x\n' > "$HUSKY/.claude/hooks/x/SKILL.md"
+printf 'x\n' > "$HUSKY/.claude/skills/x/SKILL.md"
 printf 'x\n' > "$HUSKY/src/.husky-notes/readme"
 make_repo "$HUSKY"
 GUARDED="$HUSKY/.claude/worktrees/guarded"
 expect_exit --says "worktree-fill-protected.sh" "a protected base exits 4" 4 "$SCRIPT" "$HUSKY" guarded --base main
 check "a protected base still prints the path last" [ "$(last_line)" = "$GUARDED" ]
 check "the unprotected look-alike is checked out" [ -f "$GUARDED/src/.husky-notes/readme" ]
-check "the protected files are left out" [ ! -e "$GUARDED/.husky/pre-commit" ] && [ ! -e "$GUARDED/.claude/hooks/x/SKILL.md" ]
+check "the protected files are left out" [ ! -e "$GUARDED/.husky/pre-commit" ] && [ ! -e "$GUARDED/.claude/skills/x/SKILL.md" ]
 FILL_LIST="$HUSKY/.git/worktrees/guarded/fill-protected"
 check "the fill list names the matching protected files" \
-  [ "$(sort "$FILL_LIST" | tr '\n' ' ')" = ".claude/hooks/x/SKILL.md .husky/pre-commit " ]
+  [ "$(sort "$FILL_LIST" | tr '\n' ' ')" = ".claude/skills/x/SKILL.md .husky/pre-commit " ]
 check "no ! command when nothing drifted" omits "checkout HEAD --"
 
 # A protected file the main checkout changed is left for the user.
@@ -113,24 +113,15 @@ printf 'changed\n' > "$HUSKY/.husky/pre-commit"
 expect_exit --says "checkout HEAD -- .husky/pre-commit" "a drifted protected file gets a ! command" 4 \
   "$SCRIPT" "$HUSKY" drifted --base main
 check "the drifted file stays off the fill list" \
-  [ "$(cat "$HUSKY/.git/worktrees/drifted/fill-protected")" = ".claude/hooks/x/SKILL.md" ]
+  [ "$(cat "$HUSKY/.git/worktrees/drifted/fill-protected")" = ".claude/skills/x/SKILL.md" ]
 git -C "$HUSKY" checkout -q -- .husky/pre-commit
 
 ONLY="$TEST_ROOT/only-protected"
-mkdir -p "$ONLY/.claude/hooks/y"
-printf 'y\n' > "$ONLY/.claude/hooks/y/SKILL.md"
+mkdir -p "$ONLY/.claude/skills/y"
+printf 'y\n' > "$ONLY/.claude/skills/y/SKILL.md"
 make_repo "$ONLY"
 expect_exit "a base with only protected files still exits 4" 4 "$SCRIPT" "$ONLY" only --base main
-check "its fill list names the hook" [ "$(cat "$ONLY/.git/worktrees/only/fill-protected")" = ".claude/hooks/y/SKILL.md" ]
-
-PROMPTS="$TEST_ROOT/prompt-files"
-mkdir -p "$PROMPTS/.claude/skills/s" "$PROMPTS/.claude/agents" "$PROMPTS/.claude/commands"
-printf 's\n' > "$PROMPTS/.claude/skills/s/SKILL.md"
-printf 'a\n' > "$PROMPTS/.claude/agents/a.md"
-printf 'c\n' > "$PROMPTS/.claude/commands/c.md"
-make_repo "$PROMPTS"
-expect_exit "skills, agents, and commands check out without a fill" 0 "$SCRIPT" "$PROMPTS" prompts --base main
-check "the skill is checked out" [ -f "$PROMPTS/.claude/worktrees/prompts/.claude/skills/s/SKILL.md" ]
+check "its fill list names the skill" [ "$(cat "$ONLY/.git/worktrees/only/fill-protected")" = ".claude/skills/y/SKILL.md" ]
 
 expect_exit "--allow-protected creates it in full" 0 "$SCRIPT" "$HUSKY" full --base main --allow-protected
 check "the protected file is checked out" [ -f "$HUSKY/.claude/worktrees/full/.husky/pre-commit" ]
