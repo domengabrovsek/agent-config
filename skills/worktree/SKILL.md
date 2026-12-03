@@ -52,7 +52,7 @@ With `--repo <path>`, the worktree goes in that repo instead of the session's re
 4. Install dependencies as in steps 7 and 8 above.
 5. Work in the worktree with absolute paths or `git -C <worktree>`. Push with `git push origin <branch>`, never `-u`.
 
-A session in a non-git hub folder can commit in a sibling worktree. A session started inside a git repo may hit a sandbox write error on the sibling's `.git/worktrees/<name>`. On that error, or any other sandbox refusal, stop and hand off.
+A session in a non-git hub folder can commit in a sibling worktree. A session started inside a git repo may hit a sandbox write error on the sibling's `.git/worktrees/<name>`. On that error, or any other sandbox refusal, stop and hand off. If the worktree or branch already exists, first give the user `git -C "<path>" worktree remove --force "<worktree>"` and `git -C "<path>" branch -D "<branch>"` to run in a terminal, because the script refuses an existing path or branch. Do not clean up from this session.
 
 ### Hand off to a new session
 

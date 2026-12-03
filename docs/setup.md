@@ -111,7 +111,7 @@ Anything that needs your own rights, such as a PAM grant or a write, you run you
 
 The [home repo pattern](https://aihero.dev/the-home-repo-pattern) runs one session from a single repo, the home repo. Each task goes to a sibling repo under `~/dev` and gets its own worktree, session, and PR there.
 
-- `/worktree --repo <path> <slug>` runs `~/.agents/scripts/repo-worktree.sh` in the session. The script checks out every file except the sandbox-protected `.husky` and `.claude` settings, `hooks`, `skills`, `agents`, and `commands`, then exits 4.
+- `/worktree --repo <path> <slug>` runs `~/.agents/scripts/repo-worktree.sh` in the session. The script checks out every file except the sandbox-protected `.husky` and `.claude` settings, `hooks`, `skills`, `agents`, and `commands`, and exits 4 when the base tracks any of them.
 - The session then runs `~/.agents/scripts/worktree-fill-protected.sh <worktree>`, which `settings.json` excludes from the sandbox. It copies those files from your main checkout.
 - A session in a non-git hub folder can commit there. A session started inside a git repo may be refused writes to the sibling's `.git/worktrees/<name>`. It then hands off: it prints one command for your terminal that creates the worktree and starts `claude` in it.
 - The script creates `<repo>/.claude/worktrees/<slug>` and lists the repo in `~/.cache/agent/worktree-repos`. The SessionEnd cleanup hook reads that file and prunes merged worktrees in each listed repo.
