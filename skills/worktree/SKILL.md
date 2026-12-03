@@ -36,7 +36,7 @@ Worktrees live at `<repo-root>/.claude/worktrees/<slug>`, the directory Claude C
 8. If `git config core.hooksPath` is `.husky/_` and `.husky/_` is missing, continue. The sandbox keeps `.husky` read-only, so the install cannot create it, and the commit and push gates copy it from the main worktree before the first commit.
 9. Report the new working dir and branch name, then continue with the task.
 
-A host without `EnterWorktree` creates the same layout itself: `git worktree add --no-track -b "<branch>" "<repo-root>/.claude/worktrees/<slug>" origin/<default-branch>`, then `cd` into it. Under the Claude Code sandbox, use `EnterWorktree` for the session's own repo. A sandboxed `git worktree add` fails on a base that tracks a protected path: `.husky`, or `.claude` settings or `hooks`. For another repo, `repo-worktree.sh` skips those paths and `worktree-fill-protected.sh` copies them.
+A host without `EnterWorktree` creates the same layout itself: `git worktree add --no-track -b "<branch>" "<repo-root>/.claude/worktrees/<slug>" origin/<default-branch>`, then `cd` into it. Under the Claude Code sandbox, use `EnterWorktree` for the session's own repo. A sandboxed `git worktree add` fails on a base that tracks a protected path: `.husky`, or `.claude` settings, `hooks`, `skills`, `agents`, or `commands`. For another repo, `repo-worktree.sh` skips those paths and `worktree-fill-protected.sh` copies them.
 
 `EnterWorktree` also changes `$TMPDIR`, so a file written there before the switch is gone after it. Keep PR and comment bodies in the session scratchpad.
 
@@ -67,7 +67,7 @@ wt="$(~/.agents/scripts/repo-worktree.sh "<path>" "<slug>" --branch "<branch>" -
 - Write the task prompt so a fresh session can start without this conversation. Open it by asking that session to install dependencies as in steps 7 and 8 above, because the new worktree has no `node_modules`.
 - Single-quote the prompt and write each `'` inside as `'\''`, so the shell expands nothing.
 
-Give the user the command and tell them to run it in a terminal, not with the `!` prefix, because `claude` needs its own terminal. Then stop. The command runs outside the sandbox, so it also checks out `.husky` and the `.claude` settings and `hooks`.
+Give the user the command and tell them to run it in a terminal, not with the `!` prefix, because `claude` needs its own terminal. Then stop. The command runs outside the sandbox, so it also checks out `.husky` and the `.claude` settings, `hooks`, `skills`, `agents`, and `commands`.
 
 Never work around the sandbox for a sibling worktree. Do not use a raw `git worktree add`, clone the repo, use a sparse checkout, or pass `--allow-protected` from this session.
 
