@@ -109,7 +109,7 @@ link_count() { stat -c %h -- "$1" 2>/dev/null || stat -f %l -- "$1"; }
 # equal to the source, and removes it otherwise.
 copy_one() {
   local path="$1" dir name src mode tmp
-  printf '%s\n' "$path" | grep -Eq "$PROTECTED_RE" || return 1
+  grep -Eq "$PROTECTED_RE" <<< "$path" || return 1
   case "/$path/" in *//*|*/./*|*/../*) return 1 ;; esac
   dir="${path%/*}"
   [ "$dir" != "$path" ] || dir=""

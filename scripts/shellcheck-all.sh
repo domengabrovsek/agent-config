@@ -34,7 +34,7 @@ while IFS= read -r f; do
     *.sh) FILES+=("$f"); continue ;;
   esac
   # No extension: fall back to the shebang.
-  if head -1 "$f" | grep -qE '^#!.*(/|env +)(ba)?sh\b'; then
+  if grep -qE '^#!.*(/|env +)(ba)?sh\b' <<< "$(head -1 "$f")"; then
     FILES+=("$f")
   fi
 done < <(git ls-files)
