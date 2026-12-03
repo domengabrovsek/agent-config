@@ -36,15 +36,25 @@ Worktrees live at `<repo-root>/.claude/worktrees/<slug>`, the directory Claude C
 8. If `git config core.hooksPath` is `.husky/_` and `.husky/_` is missing, continue. The sandbox keeps `.husky` read-only, so the install cannot create it, and the commit and push gates copy it from the main worktree before the first commit.
 9. Report the new working dir and branch name, then continue with the task.
 
-A host without `EnterWorktree` creates the same layout itself: `git worktree add --no-track -b "<branch>" "<repo-root>/.claude/worktrees/<slug>" origin/<default-branch>`, then `cd` into it. Under the Claude Code sandbox, use `EnterWorktree` for the session's own repo. A sandboxed `git worktree add` fails on a base that tracks a protected path: `.husky`, or `.claude` settings, `hooks`, `skills`, `agents`, or `commands`. The `--repo` handoff runs in the user's terminal, outside the sandbox.
+A host without `EnterWorktree` creates the same layout itself: `git worktree add --no-track -b "<branch>" "<repo-root>/.claude/worktrees/<slug>" origin/<default-branch>`, then `cd` into it. Under the Claude Code sandbox, use `EnterWorktree` for the session's own repo. A sandboxed `git worktree add` fails on a base that tracks a protected path: `.husky`, or `.claude` settings or `hooks`. For another repo, `repo-worktree.sh` skips those paths and `worktree-fill-protected.sh` copies them.
 
 `EnterWorktree` also changes `$TMPDIR`, so a file written there before the switch is gone after it. Keep PR and comment bodies in the session scratchpad.
 
 ## Another repo
 
-With `--repo <path>`, the worktree goes in that repo instead of the session's repo. This is the home repo flow: the home session plans, and a new session works in the sibling.
+With `--repo <path>`, the worktree goes in that repo instead of the session's repo. The session creates it and works there itself. It hands off to a new session only when the sandbox refuses.
 
-The sandbox lets a session write only its own worktree's `.git/worktrees/<name>`. A session cannot create, commit in, or switch a worktree of another repo, so it hands the task off.
+### Create it in this session
+
+1. Run `~/.agents/scripts/repo-worktree.sh "<path>" "<slug>" --branch "<branch>"`, adding `--base <ref>` when the user names a base. Never pass `--allow-protected` here.
+2. If it exits 4, run the exact `~/.agents/scripts/worktree-fill-protected.sh <worktree>` line it prints, alone, with no pipe or redirect. A pre-tool hook rejects any other form.
+3. If it printed `! git ... checkout` lines for drifted files, give them to the user.
+4. Install dependencies as in steps 7 and 8 above.
+5. Work in the worktree with absolute paths or `git -C <worktree>`. Push with `git push origin <branch>`, never `-u`.
+
+A session in a non-git hub folder can commit in a sibling worktree. A session started inside a git repo may hit a sandbox write error on the sibling's `.git/worktrees/<name>`. On that error, or any other sandbox refusal, stop and hand off.
+
+### Hand off to a new session
 
 Build this command for the user's own terminal:
 
@@ -57,9 +67,9 @@ wt="$(~/.agents/scripts/repo-worktree.sh "<path>" "<slug>" --branch "<branch>" -
 - Write the task prompt so a fresh session can start without this conversation. Open it by asking that session to install dependencies as in steps 7 and 8 above, because the new worktree has no `node_modules`.
 - Single-quote the prompt and write each `'` inside as `'\''`, so the shell expands nothing.
 
-Give the user the command and tell them to run it in a terminal, not with the `!` prefix, because `claude` needs its own terminal. Then stop. The command runs outside the sandbox, so it also checks out `.husky` and the `.claude` settings, `hooks`, `skills`, `agents`, and `commands`.
+Give the user the command and tell them to run it in a terminal, not with the `!` prefix, because `claude` needs its own terminal. Then stop. The command runs outside the sandbox, so it also checks out `.husky` and the `.claude` settings and `hooks`.
 
-Never work around the sandbox for a sibling worktree. Do not run the script, clone the repo, use a sparse checkout, or commit there from this session.
+Never work around the sandbox for a sibling worktree. Do not use a raw `git worktree add`, clone the repo, use a sparse checkout, or pass `--allow-protected` from this session.
 
 ## After creation
 
