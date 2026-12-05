@@ -155,7 +155,8 @@ is_branch_squash_merged() {
 
 # Once main changes the squashed lines again, the in-memory merge conflicts and
 # the tree check misses the squash. GitHub still records each merged PR's head
-# commit, so the branch is safe when its tip is that commit or behind it.
+# commit, so the branch is safe when its tip is that commit or behind it. Only
+# PRs into the default branch count, because a stacked PR's base may never land.
 # verdict runs in a subshell, so the repo's merged PRs are cached in PR_CACHE,
 # fetched once per pass. The SessionEnd hook holds the prune lock meanwhile,
 # so gh gets GH_TIMEOUT seconds; a slow or failed fetch caches nothing.
@@ -164,10 +165,10 @@ PR_CACHE_DIR=""
 PR_CACHE=""
 
 fetch_merged_prs() {
-  local repo="$1" pid waiter
+  local repo="$1" default_br="$2" pid waiter
   : > "$PR_CACHE"
   command -v gh >/dev/null 2>&1 || return 0
-  (cd "$repo" && exec gh pr list --state merged --limit 200 --json headRefName,headRefOid \
+  (cd "$repo" && exec gh pr list --state merged --base "$default_br" --limit 200 --json headRefName,headRefOid \
     --jq '.[] | "\(.headRefName) \(.headRefOid)"') > "$PR_CACHE.part" 2>/dev/null &
   pid=$!
   (sleep "$GH_TIMEOUT"; kill "$pid") >/dev/null 2>&1 &
@@ -178,9 +179,9 @@ fetch_merged_prs() {
 }
 
 pr_merged_at_tip() {
-  local repo="$1" branch="$2" tip="$3" name oid
-  [ -n "$PR_CACHE" ] || return 1
-  [ -e "$PR_CACHE" ] || fetch_merged_prs "$repo"
+  local repo="$1" branch="$2" tip="$3" default_br="$4" name oid
+  [ -n "$PR_CACHE" ] && [ -n "$default_br" ] || return 1
+  [ -e "$PR_CACHE" ] || fetch_merged_prs "$repo" "$default_br"
   while read -r name oid; do
     [ "$name" = "$branch" ] && [ -n "$oid" ] || continue
     [ "$oid" = "$tip" ] && return 0
@@ -251,7 +252,7 @@ verdict() {
   if is_branch_squash_merged "$repo" "$branch" "$default_br"; then
     echo "safe squash-merged-into-$default_br"; return
   fi
-  if pr_merged_at_tip "$repo" "$branch" "$head"; then
+  if pr_merged_at_tip "$repo" "$branch" "$head" "$default_br"; then
     echo "safe pr-merged-at-tip"; return
   fi
   if upstream_gone "$repo" "$branch"; then

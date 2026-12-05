@@ -21,16 +21,19 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 # A run inside the Claude Code sandbox must judge fixtures like any other run.
 unset SANDBOX_RUNTIME
 
-# A gh stand-in: `gh pr list` prints $GH_MERGED, one "<branch> <oid>" line per
-# merged PR, after sleeping $GH_DELAY seconds. $GH_CALLS counts the calls.
+# A gh stand-in: `gh pr list --base <b>` prints "<branch> <oid>" for each
+# "<branch> <oid> <base>" line in $GH_MERGED whose base is <b>, after sleeping
+# $GH_DELAY seconds. $GH_CALLS counts the calls.
 export GH_MERGED="$TEST_ROOT/gh-merged" GH_CALLS="$TEST_ROOT/gh-calls" GH_DELAY=0
 : > "$GH_MERGED"
 stub "$TEST_ROOT/bin" gh <<'STUB'
 #!/bin/bash
 [ "$1 $2" = "pr list" ] || exit 1
+base=""
+while [ $# -gt 0 ]; do [ "$1" = --base ] && base="$2"; shift; done
 echo call >> "$GH_CALLS"
 sleep "$GH_DELAY"
-cat "$GH_MERGED"
+awk -v b="$base" '$3 == b { print $1, $2 }' "$GH_MERGED"
 STUB
 export PATH="$TEST_ROOT/bin:$PATH"
 
@@ -549,8 +552,12 @@ for b in pr-landed pr-extended; do
   git -C "$WT/$b" commit -q -am "bump on $b"
   git -C "$REPO" merge -q --squash "$b" >/dev/null
   git -C "$REPO" commit -q -m "Squash $b"
-  printf '%s %s\n' "$b" "$(git -C "$WT/$b" rev-parse HEAD)" >> "$GH_MERGED"
+  printf '%s %s main\n' "$b" "$(git -C "$WT/$b" rev-parse HEAD)" >> "$GH_MERGED"
 done
+# A stacked PR merged into a feature branch that never reached main.
+add_worktree "$REPO" pr-stacked
+commit_on "$REPO" pr-stacked
+printf 'pr-stacked %s feature-a\n' "$(git -C "$WT/pr-stacked" rev-parse HEAD)" >> "$GH_MERGED"
 printf 'later\n' >> "$WT/pr-extended/dep.txt"
 git -C "$WT/pr-extended" commit -q -am "work after the merge"
 printf 'v3\n' > "$REPO/dep.txt"
@@ -567,6 +574,8 @@ assert_verdict "a branch at its merged PR's head is safe" \
   "$WT/pr-landed" "SAFE pr-merged-at-tip"
 assert_verdict "a branch with commits after its merged PR's head is kept" \
   "$WT/pr-extended" "KEEP unmerged-or-active"
+assert_verdict "a branch whose PR merged into another branch is kept" \
+  "$WT/pr-stacked" "KEEP unmerged-or-active"
 check "one pass asks gh once for every branch" [ "$(wc -l < "$GH_CALLS")" -eq 1 ]
 SECONDS=0
 OUT=$(GH_DELAY=30 WORKTREE_PRUNE_GH_TIMEOUT=1 bash "$SCRIPT" --repo "$REPO")
