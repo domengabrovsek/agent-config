@@ -261,9 +261,10 @@ verdict() {
   echo "keep unmerged-or-active"
 }
 
-# protected_path <worktree>: prints the first path the sandbox denies writes to,
-# mirroring the ~/dev denies in settings.json. git deletes the worktree's admin
-# dir even when it cannot delete these, which leaves a tree git no longer knows.
+# protected_path <worktree>: prints the first path the sandbox may deny writes
+# to, by the names in the settings.json denies, wherever the worktree lives. git
+# deletes the worktree's admin dir even when it cannot delete these, which
+# leaves a tree git no longer knows. A false match costs only a ! command.
 protected_path() {
   find "$1" \( -name .husky -o -path '*/.claude/settings.json' -o -path '*/.claude/settings.local.json' \
     -o -path '*/.claude/hooks' -o -path '*/.claude/skills' -o -path '*/.claude/agents' -o -path '*/.claude/commands' \) \
@@ -379,7 +380,7 @@ prune_repo_unlocked() {
   # Drop disk-gone entries first
   git -C "$repo" worktree prune 2>/dev/null
 
-  local total=0 safe=0 kept=0 acted=0 failed=0
+  local total=0 safe=0 kept=0 acted=0 failed=0 sandboxed=0
   local rows
   rows=$(list_worktrees "$repo")
   [ -z "$rows" ] && return 0
@@ -409,8 +410,8 @@ prune_repo_unlocked() {
         local unlocked=0 err blocked
         if [ "${SANDBOX_RUNTIME:-}" = 1 ] && blocked=$(protected_path "$path"); then
           failed=$((failed+1))
-          printf '         %s-> not removed: the sandbox cannot delete %s. Run outside it:%s\n' "$C_YELLOW" "${blocked#"$path"/}" "$C_RESET"
-          printf '            ! ~/.agents/scripts/worktree-prune.sh --apply --repo %q\n' "$repo"
+          sandboxed=1
+          printf '         %s-> not removed: the sandbox cannot delete %s%s\n' "$C_YELLOW" "${blocked#"$path"/}" "$C_RESET"
           continue
         fi
         if ! preserve_state "$path" "$main_path"; then
@@ -452,7 +453,14 @@ prune_repo_unlocked() {
   done <<< "$rows"
 
   if [ "$APPLY" = "1" ]; then
-    printf '  %s%d total, %d removed, %d kept, %d failed%s\n\n' "$C_DIM" "$total" "$acted" "$kept" "$failed" "$C_RESET"
+    printf '  %s%d total, %d removed, %d kept, %d failed%s\n' "$C_DIM" "$total" "$acted" "$kept" "$failed" "$C_RESET"
+    if [ "$sandboxed" = 1 ]; then
+      printf '  %sRun outside the sandbox to remove the protected worktrees:%s\n' "$C_YELLOW" "$C_RESET"
+      local flags=--apply
+      [ "$FORCE_LOCKED" = 1 ] && flags="$flags --force-locked"
+      printf '    ! ~/.agents/scripts/worktree-prune.sh %s --repo %q\n' "$flags" "$repo"
+    fi
+    echo
   else
     printf '  %s%d total, %d safe-to-remove, %d kept%s\n\n' "$C_DIM" "$total" "$safe" "$kept" "$C_RESET"
   fi

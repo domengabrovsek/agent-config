@@ -600,6 +600,10 @@ check "a sandboxed run leaves a worktree holding .claude settings" test -d "$WT/
 check "it prints the command to rerun outside the sandbox" \
   says "! ~/.agents/scripts/worktree-prune.sh --apply --repo $REPO"
 check "the summary counts both as failures" says "3 total, 0 removed, 1 kept, 2 failed"
+check "it prints the command once per repo" [ "$(grep -c 'worktree-prune.sh --apply' <<< "$OUT")" -eq 1 ]
+OUT=$(SANDBOX_RUNTIME=1 bash "$SCRIPT" --apply --force-locked --repo "$REPO")
+check "the command keeps --force-locked" \
+  says "! ~/.agents/scripts/worktree-prune.sh --apply --force-locked --repo $REPO"
 run_prune "$REPO" --apply
 check "an unsandboxed run removes them" absent "$WT/husky"
 check "and deletes the branch" no_branch "$REPO" husky
