@@ -156,15 +156,36 @@ is_branch_squash_merged() {
 # Once main changes the squashed lines again, the in-memory merge conflicts and
 # the tree check misses the squash. GitHub still records each merged PR's head
 # commit, so the branch is safe when its tip is that commit or behind it.
+# verdict runs in a subshell, so the repo's merged PRs are cached in PR_CACHE,
+# fetched once per pass. The SessionEnd hook holds the prune lock meanwhile,
+# so gh gets GH_TIMEOUT seconds; a slow or failed fetch caches nothing.
+GH_TIMEOUT="${WORKTREE_PRUNE_GH_TIMEOUT:-10}"
+PR_CACHE_DIR=""
+PR_CACHE=""
+
+fetch_merged_prs() {
+  local repo="$1" pid waiter
+  : > "$PR_CACHE"
+  command -v gh >/dev/null 2>&1 || return 0
+  (cd "$repo" && exec gh pr list --state merged --limit 200 --json headRefName,headRefOid \
+    --jq '.[] | "\(.headRefName) \(.headRefOid)"') > "$PR_CACHE.part" 2>/dev/null &
+  pid=$!
+  (sleep "$GH_TIMEOUT"; kill "$pid") >/dev/null 2>&1 &
+  waiter=$!
+  if wait "$pid"; then mv -f "$PR_CACHE.part" "$PR_CACHE"; fi
+  kill "$waiter" 2>/dev/null
+  rm -f "$PR_CACHE.part"
+}
+
 pr_merged_at_tip() {
-  local repo="$1" branch="$2" tip="$3" oids oid
-  command -v gh >/dev/null 2>&1 || return 1
-  oids=$(cd "$repo" && gh pr list --head "$branch" --state merged --json headRefOid --jq '.[].headRefOid' 2>/dev/null) || return 1
-  while IFS= read -r oid; do
-    [ -n "$oid" ] || continue
+  local repo="$1" branch="$2" tip="$3" name oid
+  [ -n "$PR_CACHE" ] || return 1
+  [ -e "$PR_CACHE" ] || fetch_merged_prs "$repo"
+  while read -r name oid; do
+    [ "$name" = "$branch" ] && [ -n "$oid" ] || continue
     [ "$oid" = "$tip" ] && return 0
     git -C "$repo" merge-base --is-ancestor "$tip" "$oid" 2>/dev/null && return 0
-  done <<< "$oids"
+  done < "$PR_CACHE"
   return 1
 }
 
@@ -318,8 +339,15 @@ release_lock() {
   HELD_LOCK=""
 }
 
+cleanup() {
+  release_lock
+  [ -n "$PR_CACHE_DIR" ] && rm -rf "$PR_CACHE_DIR"
+}
+
 HELD_LOCK=""
-trap release_lock EXIT
+PR_CACHE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/worktree-prune.XXXXXX" 2>/dev/null) || PR_CACHE_DIR=""
+PR_PASSES=0
+trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
 prune_repo() {
@@ -341,6 +369,9 @@ prune_repo_unlocked() {
   local current main_path="" common
   current=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)
   [ -z "$current" ] && return 0
+  PR_PASSES=$((PR_PASSES+1))
+  PR_CACHE=""
+  [ -n "$PR_CACHE_DIR" ] && PR_CACHE="$PR_CACHE_DIR/$PR_PASSES"
   # The main checkout owns the common .git dir; a bare repo has no checkout.
   common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
   [ "$(basename "$common")" = .git ] && main_path=$(dirname "$common")

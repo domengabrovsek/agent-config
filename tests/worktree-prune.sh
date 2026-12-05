@@ -21,14 +21,16 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 # A run inside the Claude Code sandbox must judge fixtures like any other run.
 unset SANDBOX_RUNTIME
 
-# A gh stand-in: `gh pr list --head <branch>` prints the head commit recorded
-# for <branch> in $GH_MERGED, one "<branch> <oid>" line per merged PR.
-export GH_MERGED="$TEST_ROOT/gh-merged"
+# A gh stand-in: `gh pr list` prints $GH_MERGED, one "<branch> <oid>" line per
+# merged PR, after sleeping $GH_DELAY seconds. $GH_CALLS counts the calls.
+export GH_MERGED="$TEST_ROOT/gh-merged" GH_CALLS="$TEST_ROOT/gh-calls" GH_DELAY=0
 : > "$GH_MERGED"
 stub "$TEST_ROOT/bin" gh <<'STUB'
 #!/bin/bash
-[ "$1 $2 $3" = "pr list --head" ] || exit 1
-awk -v b="$4" '$1 == b { print $2 }' "$GH_MERGED"
+[ "$1 $2" = "pr list" ] || exit 1
+echo call >> "$GH_CALLS"
+sleep "$GH_DELAY"
+cat "$GH_MERGED"
 STUB
 export PATH="$TEST_ROOT/bin:$PATH"
 
@@ -559,11 +561,18 @@ run_prune "$REPO"
 assert_verdict "without a merged PR, a squash that main changed again is kept" \
   "$WT/pr-landed" "KEEP unmerged-or-active"
 mv "$GH_MERGED.saved" "$GH_MERGED"
+: > "$GH_CALLS"
 run_prune "$REPO"
 assert_verdict "a branch at its merged PR's head is safe" \
   "$WT/pr-landed" "SAFE pr-merged-at-tip"
 assert_verdict "a branch with commits after its merged PR's head is kept" \
   "$WT/pr-extended" "KEEP unmerged-or-active"
+check "one pass asks gh once for every branch" [ "$(wc -l < "$GH_CALLS")" -eq 1 ]
+SECONDS=0
+OUT=$(GH_DELAY=30 WORKTREE_PRUNE_GH_TIMEOUT=1 bash "$SCRIPT" --repo "$REPO")
+check "a gh call past the timeout is cut short" [ "$SECONDS" -lt 10 ]
+assert_verdict "a timed-out gh call keeps the branch" \
+  "$WT/pr-landed" "KEEP unmerged-or-active"
 run_prune "$REPO" --apply
 check "a branch at its merged PR's head is removed" absent "$WT/pr-landed"
 check "its branch is deleted" no_branch "$REPO" pr-landed
