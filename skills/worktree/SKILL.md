@@ -51,7 +51,7 @@ Run this from a folder that holds the repos, such as a hub folder, not from insi
 1. Run `~/.agents/scripts/repo-worktree.sh "<path>" "<slug>" --branch "<branch>"`. Add `--base <ref>` when the user names a base. Never pass `--allow-protected` here.
    - A local branch with no worktree is checked out as it is. Leave out `--base` for it.
    - A branch that exists only on origin takes `--base <branch> --branch <branch>`.
-   - If `<path>/.claude/worktrees/<slug>` already exists, skip to step 4 with that path.
+   - If `<path>/.claude/worktrees/<slug>` already exists, do not run the script. If `<path>/.git/worktrees/<slug>/fill-protected` exists, run step 2 for it, which skips files already there. Then go to step 4.
 2. If it exits 4, run the exact `~/.agents/scripts/worktree-fill-protected.sh <worktree>` line it prints, alone, with no pipe or redirect. A pre-tool hook rejects any other form.
 3. If it printed `! git ... checkout` lines for drifted files, give them to the user and continue.
 4. Enter it with `EnterWorktree` and `path: "<worktree>"`. The sandbox lets git write a repo's `.git` only while the session's working directory is a worktree of that repo.
@@ -74,6 +74,7 @@ wt="$(~/.agents/scripts/repo-worktree.sh "<path>" "<slug>" --branch "<branch>" -
 - Add `--base <ref>` when the user names a base.
 - Write the task prompt so a fresh session can start without this conversation. Open it by asking that session to install dependencies as in steps 7 and 8 above, because the new worktree has no `node_modules`.
 - Single-quote the prompt and write each `'` inside as `'\''`, so the shell expands nothing.
+- If the worktree already exists, the script refuses it. Build `~/.agents/scripts/worktree-fill-protected.sh "<worktree>"; cd "<worktree>" && claude '<task prompt>'` instead.
 
 Give the user the command and tell them to run it in a terminal, not with the `!` prefix, because `claude` needs its own terminal. Then stop. The command runs outside the sandbox, so it also checks out `.husky` and the `.claude` settings, `hooks`, `skills`, `agents`, and `commands`.
 

@@ -115,7 +115,8 @@ elif [ -z "$BASE" ]; then
 fi
 
 if [ "$EXISTING" -eq 1 ]; then
-  START="$BRANCH"
+  # A full ref, because git resolves a same-named tag before a branch.
+  START="refs/heads/$BRANCH"
 elif [ "$HAS_ORIGIN" -eq 1 ] && git -C "$MAIN" ls-remote --exit-code --heads origin "$BASE" >/dev/null 2>&1; then
   git -C "$MAIN" fetch --quiet origin "refs/heads/$BASE:refs/remotes/origin/$BASE" || die "fetch of origin/$BASE failed"
   START="origin/$BASE"
