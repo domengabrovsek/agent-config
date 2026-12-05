@@ -74,7 +74,11 @@ wt="$(~/.agents/scripts/repo-worktree.sh "<path>" "<slug>" --branch "<branch>" -
 - Add `--base <ref>` when the user names a base.
 - Write the task prompt so a fresh session can start without this conversation. Open it by asking that session to install dependencies as in steps 7 and 8 above, because the new worktree has no `node_modules`.
 - Single-quote the prompt and write each `'` inside as `'\''`, so the shell expands nothing.
-- If the worktree already exists, the script refuses it. Build `~/.agents/scripts/worktree-fill-protected.sh "<worktree>"; cd "<worktree>" && claude '<task prompt>'` instead.
+- If the worktree already exists, the script refuses it. Build this instead, which restores every missing protected file from the index:
+
+  ```bash
+  cd "<worktree>" && git ls-files --deleted -z -- .husky .claude/settings.json .claude/settings.local.json .claude/hooks .claude/skills .claude/agents .claude/commands | git checkout-index -z --stdin && claude '<task prompt>'
+  ```
 
 Give the user the command and tell them to run it in a terminal, not with the `!` prefix, because `claude` needs its own terminal. Then stop. The command runs outside the sandbox, so it also checks out `.husky` and the `.claude` settings, `hooks`, `skills`, `agents`, and `commands`.
 
