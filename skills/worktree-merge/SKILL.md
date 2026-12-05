@@ -13,7 +13,7 @@ If $ARGUMENTS holds a path, the target is the worktree at that path, in any repo
 
 - The target must be a linked worktree, not a main checkout. Verify with `git -C "$WORKTREE" rev-parse --git-dir != --git-common-dir`.
 - The worktree's branch must be safely removable: merged into the default branch, or its upstream is `gone` and `git rev-list "$BRANCH" --not --remotes` prints nothing, or the user explicitly passes `--force`. A gone upstream alone does not prove the commits landed.
-- For a step 3 worktree, skip this branch check and let `worktree-prune.sh` decide. Its verdict also accepts a squash merge, which a `--repo` branch with no upstream needs.
+- For a step 3 worktree, skip this branch check and let `worktree-prune.sh` decide. Its verdict also accepts a squash merge or a merged PR at the branch tip, which a `--repo` branch with no upstream needs.
 - Ignored files under the worktree's `.claude/state/` are deleted with it. Copy any the main checkout lacks into the main checkout's `.claude/state/` first.
 
 If the branch is not safe to remove, stop and explain what's still pending (unpushed commits, open PR, etc.). Never auto-delete unmerged work.
@@ -34,10 +34,11 @@ If the branch is not safe to remove, stop and explain what's still pending (unpu
    - `/worktree` renames the branch after creation, so the tool may leave it behind. If `git show-ref --verify --quiet "refs/heads/$BRANCH"` still succeeds, delete it with `git branch -d "$BRANCH"`, or `-D` once the precondition check passed.
 3. Otherwise the worktree came from `/worktree --repo`, an earlier session, a teammate, or `EnterWorktree` with `path`, and `ExitWorktree` will not remove it:
    1. If this session entered it, call `ExitWorktree` with `action: "keep"`.
-   2. Run `~/.agents/scripts/worktree-prune.sh --apply --repo "$MAIN"`. It removes the worktree and deletes its branch when the branch is merged, squash-merged, or upstream-gone with nothing unpushed. That covers `--repo` branches, which have no upstream. It also prunes the repo's other merged worktrees.
-   3. If `git -C "$MAIN" worktree list` still shows `$WORKTREE`, report the verdict the script printed for it. Stop there unless `--force` was passed.
-   4. With `--force`, confirm the force with the user first, naming any uncommitted files it discards. Then run `git -C "$MAIN" worktree remove --force "$WORKTREE"` and `git -C "$MAIN" branch -D "$BRANCH"`.
-   5. If the sandbox refuses to write `.git/worktrees/`, give the user the same commands to run with the `!` prefix.
+   2. Run `~/.agents/scripts/worktree-prune.sh --apply --repo "$MAIN"`. It removes the worktree and deletes its branch when the branch is merged, squash-merged, upstream-gone with nothing unpushed, or at the head of a merged GitHub PR. That covers `--repo` branches, which have no upstream. It also prunes the repo's other merged worktrees.
+   3. If the script prints a `!` command because the sandbox cannot delete a protected path, give the user that command and stop.
+   4. If `git -C "$MAIN" worktree list` still shows `$WORKTREE`, report the verdict the script printed for it. Stop there unless `--force` was passed.
+   5. With `--force`, confirm the force with the user first, naming any uncommitted files it discards. Then give the user `! git -C "$MAIN" worktree remove --force "$WORKTREE" && git -C "$MAIN" branch -D "$BRANCH"`. Never run the remove in the sandbox: git deletes the worktree's admin dir, then fails on `.husky` or `.claude` paths, and leaves a tree git no longer tracks.
+   6. If an earlier remove already failed that way, git reports `'<worktree>/.git' is not a .git file`. Give the user `! rm -rf "$WORKTREE" && git -C "$MAIN" worktree prune`.
 4. Report what was cleaned up.
 
 ## After cleanup

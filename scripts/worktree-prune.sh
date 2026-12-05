@@ -2,10 +2,12 @@
 # worktree-prune: identify and (optionally) remove safely-disposable git
 # worktrees. Conservative by default - only removes worktrees whose branch
 # is merged into the repo's default branch, squash-merged (its changes are
-# already in the default branch even though its tip is not an ancestor), or
+# already in the default branch even though its tip is not an ancestor),
 # upstream-gone with every commit still reachable from the default branch or
-# a remote. A lock marks a worktree in use, so locked worktrees are kept
-# unless --force-locked is passed.
+# a remote, or at the head of a merged GitHub PR. A lock marks a worktree in
+# use, so locked worktrees are kept unless --force-locked is passed. Inside the
+# Claude Code sandbox, a worktree holding a write-protected path is not removed;
+# the script prints a ! command to rerun outside the sandbox instead.
 #
 # Usage:
 #   worktree-prune.sh [--apply] [--force-locked] [--min-idle <min>] [--repo <path>]
@@ -151,6 +153,21 @@ is_branch_squash_merged() {
   git -C "$repo" diff --quiet "$default_br" "$tree" 2>/dev/null
 }
 
+# Once main changes the squashed lines again, the in-memory merge conflicts and
+# the tree check misses the squash. GitHub still records each merged PR's head
+# commit, so the branch is safe when its tip is that commit or behind it.
+pr_merged_at_tip() {
+  local repo="$1" branch="$2" tip="$3" oids oid
+  command -v gh >/dev/null 2>&1 || return 1
+  oids=$(cd "$repo" && gh pr list --head "$branch" --state merged --json headRefOid --jq '.[].headRefOid' 2>/dev/null) || return 1
+  while IFS= read -r oid; do
+    [ -n "$oid" ] || continue
+    [ "$oid" = "$tip" ] && return 0
+    git -C "$repo" merge-base --is-ancestor "$tip" "$oid" 2>/dev/null && return 0
+  done <<< "$oids"
+  return 1
+}
+
 upstream_gone() {
   local repo="$1" branch="$2"
   local track
@@ -213,11 +230,23 @@ verdict() {
   if is_branch_squash_merged "$repo" "$branch" "$default_br"; then
     echo "safe squash-merged-into-$default_br"; return
   fi
+  if pr_merged_at_tip "$repo" "$branch" "$head"; then
+    echo "safe pr-merged-at-tip"; return
+  fi
   if upstream_gone "$repo" "$branch"; then
     echo "keep upstream-gone-with-unpushed-commits"; return
   fi
   # Unpushed work or open PR
   echo "keep unmerged-or-active"
+}
+
+# protected_path <worktree>: prints the first path the sandbox denies writes to,
+# mirroring the ~/dev denies in settings.json. git deletes the worktree's admin
+# dir even when it cannot delete these, which leaves a tree git no longer knows.
+protected_path() {
+  find "$1" \( -name .husky -o -path '*/.claude/settings.json' -o -path '*/.claude/settings.local.json' \
+    -o -path '*/.claude/hooks' -o -path '*/.claude/skills' -o -path '*/.claude/agents' -o -path '*/.claude/commands' \) \
+    -print -quit 2>/dev/null | grep .
 }
 
 # Ignored files under .claude/state/ hold plans, specs, and run files that
@@ -255,12 +284,13 @@ preserve_state() {
   done
 }
 
-# delete_branch <repo> <branch> <default>: `git branch -d` when git can see the
-# merge, else -D only after branch_disposable confirms nothing is lost.
+# delete_branch <repo> <branch> <default> <reason>: `git branch -d` when git
+# can see the merge, else -D only after branch_disposable or a merged PR at the
+# tip confirms nothing is lost.
 delete_branch() {
-  local repo="$1" branch="$2" default_br="$3"
+  local repo="$1" branch="$2" default_br="$3" reason="$4"
   git -C "$repo" branch -d "$branch" >/dev/null 2>&1 && return 0
-  branch_disposable "$repo" "$branch" "$default_br" || return 1
+  [ "$reason" = pr-merged-at-tip ] || branch_disposable "$repo" "$branch" "$default_br" || return 1
   git -C "$repo" branch -D "$branch" >/dev/null 2>&1
 }
 
@@ -345,7 +375,13 @@ prune_repo_unlocked() {
       safe=$((safe+1))
       printf '  %sSAFE%s   %s  branch=%s  reason=%s\n' "$C_GREEN" "$C_RESET" "$path" "${branch:-?}" "$reason"
       if [ "$APPLY" = "1" ]; then
-        local unlocked=0 err
+        local unlocked=0 err blocked
+        if [ "${SANDBOX_RUNTIME:-}" = 1 ] && blocked=$(protected_path "$path"); then
+          failed=$((failed+1))
+          printf '         %s-> not removed: the sandbox cannot delete %s. Run outside it:%s\n' "$C_YELLOW" "${blocked#"$path"/}" "$C_RESET"
+          printf '            ! ~/.agents/scripts/worktree-prune.sh --apply --repo %q\n' "$repo"
+          continue
+        fi
         if ! preserve_state "$path" "$main_path"; then
           failed=$((failed+1))
           printf '         %s-> not removed: %s%s\n' "$C_YELLOW" "$STATE_CONFLICT" "$C_RESET"
@@ -358,7 +394,7 @@ prune_repo_unlocked() {
           acted=$((acted+1))
           printf '         %s-> removed%s\n' "$C_DIM" "$C_RESET"
           if [ -n "$branch" ] && [ "$branch" != "$default_br" ] && has_branch "$repo" "$branch" \
-            && ! delete_branch "$repo" "$branch" "$default_br"; then
+            && ! delete_branch "$repo" "$branch" "$default_br" "$reason"; then
             printf '         %s-> branch %s kept: it has commits found nowhere else%s\n' "$C_YELLOW" "$branch" "$C_RESET"
           fi
         else

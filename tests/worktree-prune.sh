@@ -18,6 +18,19 @@ AGENT_REASON="claude agent agent-a1b2c3 (pid 4242)"
 QUOTED_REASON='held by "agent" at C:\tmp, café'
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# A run inside the Claude Code sandbox must judge fixtures like any other run.
+unset SANDBOX_RUNTIME
+
+# A gh stand-in: `gh pr list --head <branch>` prints the head commit recorded
+# for <branch> in $GH_MERGED, one "<branch> <oid>" line per merged PR.
+export GH_MERGED="$TEST_ROOT/gh-merged"
+: > "$GH_MERGED"
+stub "$TEST_ROOT/bin" gh <<'STUB'
+#!/bin/bash
+[ "$1 $2 $3" = "pr list --head" ] || exit 1
+awk -v b="$4" '$1 == b { print $2 }' "$GH_MERGED"
+STUB
+export PATH="$TEST_ROOT/bin:$PATH"
 
 # add_worktree <repo> <branch> [option...]: a worktree at <repo>.wt/<branch> on
 # a new branch cut from main's current tip.
@@ -519,5 +532,67 @@ printf '%s\n' "$TEST_ROOT/gone" >> "$REGISTRY"
 HOOK_REPO="$TEST_ROOT"
 run_hook
 check "the hook runs the registry pass outside any repo" registry_settled
+
+echo
+echo "== squash merge after main moved on =="
+REPO="$TEST_ROOT/pr-merged"
+WT="$REPO.wt"
+git init -q -b main "$REPO"
+printf 'v1\n' > "$REPO/dep.txt"
+git -C "$REPO" add dep.txt
+git -C "$REPO" commit -q -m "initial"
+for b in pr-landed pr-extended; do
+  add_worktree "$REPO" "$b"
+  printf 'v2 %s\n' "$b" > "$WT/$b/dep.txt"
+  git -C "$WT/$b" commit -q -am "bump on $b"
+  git -C "$REPO" merge -q --squash "$b" >/dev/null
+  git -C "$REPO" commit -q -m "Squash $b"
+  printf '%s %s\n' "$b" "$(git -C "$WT/$b" rev-parse HEAD)" >> "$GH_MERGED"
+done
+printf 'later\n' >> "$WT/pr-extended/dep.txt"
+git -C "$WT/pr-extended" commit -q -am "work after the merge"
+printf 'v3\n' > "$REPO/dep.txt"
+git -C "$REPO" commit -q -am "bump again"
+mv "$GH_MERGED" "$GH_MERGED.saved"
+: > "$GH_MERGED"
+run_prune "$REPO"
+assert_verdict "without a merged PR, a squash that main changed again is kept" \
+  "$WT/pr-landed" "KEEP unmerged-or-active"
+mv "$GH_MERGED.saved" "$GH_MERGED"
+run_prune "$REPO"
+assert_verdict "a branch at its merged PR's head is safe" \
+  "$WT/pr-landed" "SAFE pr-merged-at-tip"
+assert_verdict "a branch with commits after its merged PR's head is kept" \
+  "$WT/pr-extended" "KEEP unmerged-or-active"
+run_prune "$REPO" --apply
+check "a branch at its merged PR's head is removed" absent "$WT/pr-landed"
+check "its branch is deleted" no_branch "$REPO" pr-landed
+check "a branch with later commits survives" test -d "$WT/pr-extended"
+
+echo
+echo "== sandboxed removal of protected paths =="
+REPO="$TEST_ROOT/protected"
+WT="$REPO.wt"
+git init -q -b main "$REPO"
+git -C "$REPO" commit -q --allow-empty -m "initial"
+for b in husky settings; do
+  add_worktree "$REPO" "$b"
+  commit_on "$REPO" "$b"
+  merge_no_ff "$REPO" "$b"
+done
+mkdir -p "$WT/husky/node_modules/pkg/.husky" "$WT/settings/.claude"
+printf '{}\n' > "$WT/settings/.claude/settings.local.json"
+OUT=$(SANDBOX_RUNTIME=1 bash "$SCRIPT" --apply --repo "$REPO")
+check "a sandboxed run leaves a worktree holding .husky" test -d "$WT/husky"
+check "it leaves the worktree's admin dir intact" git -C "$WT/husky" status --short
+check "it keeps the branch" has_branch "$REPO" husky
+check "it names the protected path" says "cannot delete node_modules/pkg/.husky"
+check "a sandboxed run leaves a worktree holding .claude settings" test -d "$WT/settings"
+check "it prints the command to rerun outside the sandbox" \
+  says "! ~/.agents/scripts/worktree-prune.sh --apply --repo $REPO"
+check "the summary counts both as failures" says "3 total, 0 removed, 1 kept, 2 failed"
+run_prune "$REPO" --apply
+check "an unsandboxed run removes them" absent "$WT/husky"
+check "and deletes the branch" no_branch "$REPO" husky
 
 finish
