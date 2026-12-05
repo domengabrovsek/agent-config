@@ -7,7 +7,7 @@
 ## Rules
 
 - Each teammate owns a distinct set of files. Never assign two teammates the same file `(review-time: requires knowing the file plan)`
-- Every lane-mode teammate gets `isolation: "worktree"` on its Agent call. Concurrent edits to one working directory corrupt it `(review-time: tool-call parameter choice, not hook-gated)`
+- Spawn each lane-mode teammate with `isolation: "worktree"` from its repo's worktree, and stay until it finishes. Switching drops its git access `(review-time: tool-call ordering)`
 - Target 4 teammates, ceiling 5. More slices than that go in rounds, not concurrently. Three well-scoped teammates beat six narrow ones `(review-time: parallelism target)`
 - Brief each teammate self-contained: goal, exact file paths, constraints and patterns to match, and the command that verifies the work `(review-time: prompt-quality judgment)`
 - Launch independent teammates in one message with multiple Agent calls `(review-time: message-shape choice)`

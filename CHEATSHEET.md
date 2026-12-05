@@ -24,7 +24,7 @@ Each skill runs on its own. Pick the ones a task needs, in the order that fits i
 | Open a PR/MR (reuses a verify pass at HEAD or runs `/verify-done`, then checks commit format and the title) | `/mr` |
 | Watch CI on the current branch | `/ci` |
 | Address reviewer comments on a PR (bots answered, humans drafted) | `/pr-comments` |
-| Cut a release | `/ship` |
+| Cut a release | `/release` |
 | Make a diagram (drawio) | `/diagram <topic>` |
 | Save the session's work as a diary entry | `/summarize` |
 | Refresh a library's API docs (React, Prisma, Next.js, etc.) | mention the library by name; `rules/context7.md` sends the agent to the `ctx7` CLI. Claude Code loads that rule in every session, and Codex and Pi load it through `rulebook` |
@@ -52,7 +52,7 @@ Some skills enforce a discipline plain English would skip. Use the slash when yo
 - `/spec` - stakeholder-framed requirements doc
 - `/verify-done` - the repo's `npm run verify` when declared, otherwise every CI step in CI's exact order
 - `/mr` - verify pass at HEAD + commit-format + title-regex gates before opening
-- `/ship` - pre-launch validation checklist
+- `/release` - pre-launch validation checklist
 - `/fix-issue` - full issue resolution flow
 - `/review-pr` - severity-tagged review scaffolding
 

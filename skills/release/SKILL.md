@@ -1,11 +1,11 @@
 ---
-name: ship
-description: "Runs pre-launch validation and the release workflow. Use when the user says 'ship', 'release', 'deploy', or 'ready to merge'."
+name: release
+description: "Runs pre-launch validation and the release workflow. Use when the user says 'release', 'cut a release', or 'deploy'."
 ---
 
-Validate and ship: $ARGUMENTS
+Validate and release: $ARGUMENTS
 
-## Pre-Ship Checklist
+## Pre-Release Checklist
 
 Run these checks in order. Stop at the first failure.
 
@@ -53,13 +53,13 @@ Run these checks in order. Stop at the first failure.
   - `BREAKING CHANGE:` = MAJOR bump `(review-time: see section note)`
 - Update version in package.json if needed `(review-time: see section note)`
 
-## Ship It
+## Release It
 
 If all checks pass:
 
 1. Create the PR with `/mr`, which fills the repo template, links the issues, and creates it without a confirmation step `(review-time: see section note)`
 2. Request reviewers if specified `(review-time: see section note)`
-3. Report: "READY TO SHIP - all pre-launch checks passed" `(review-time: see section note)`
+3. Report: "READY TO RELEASE - all pre-launch checks passed" `(review-time: see section note)`
 
 If any check fails:
 

@@ -30,7 +30,7 @@ Setting the `/goal` is a one-time human decision. It pre-authorizes the in-scope
 - **CI polling is backgrounded.** Pollers run as Monitors (per `/ci`), not in the manager turn. React on agent-completion and pipeline-terminal events.
 - **Surface genuine conflicts.** If `main` diverges mid-session and invalidates the plan, stop and re-plan the affected MRs with the user. Do not plow ahead.
 - **Hold the post-action.** Trigger `post_completion_action` only when the full condition holds across the whole fleet.
-- **Cross-repo lanes become their own sessions.** Agent `isolation: "worktree"` only covers the session's launch repo. A session started inside a git repo may be refused writes to a sibling repo's `.git/worktrees/<name>`. For each sibling-repo lane, run `/worktree --repo`. When it hands off, give the user its command, then track that lane's PR with `gh` like any other lane. After merge, the SessionEnd cleanup hook prunes the worktree. It runs outside the sandbox.
+- **Sibling-repo lanes run one repo at a time.** Agent `isolation: "worktree"` covers only the repo the session is in, and switching worktrees removes git write access from teammates still running. Enter a repo with `/worktree --repo`, spawn that repo's lanes, and switch only after they finish. Track each lane's PR with `gh`. When `/worktree --repo` hands off, give the user its command and track that PR the same way.
 
 ## Per-repo block (fill in before running)
 
