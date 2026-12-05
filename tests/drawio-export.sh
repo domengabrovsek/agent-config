@@ -34,10 +34,20 @@ if grep -q NOTPNG "$in"; then echo text > "$out"; exit 0; fi
 { printf '\211PNG\r\n\032\n'; cat "$in"; } > "$out"
 EOF
 
+# The sandbox-exec stub keeps the profile it gets, then runs the command.
+stub "$APP" sandbox-exec <<'EOF'
+#!/bin/bash
+[ "$1" = -p ] || exit 64
+printf '%s\n' "$2" > "$(dirname "$0")/profile"
+shift 2
+exec "$@"
+EOF
+
 SCRIPT="$TEST_ROOT/drawio-export.sh"
 sed -e "s|^HOME=\$(passwd_home)\$|HOME=\"$REAL_HOME\"|" \
   -e "s|^DRAWIO=.*|DRAWIO=\"$APP/draw.io\"|" \
   -e "s|^TMP_ROOT=.*|TMP_ROOT=\"$TMP_ROOT\"|" \
+  -e "s|^SANDBOX_EXEC=.*|SANDBOX_EXEC=\"$APP/sandbox-exec\"|" \
   "$PROJECT_DIR/scripts/drawio-export.sh" > "$SCRIPT"
 chmod +x "$SCRIPT"
 
@@ -57,6 +67,9 @@ printf 'flow\n' > "$D/flow.drawio"
 expect_exit --says "wrote $D/flow.png" "exports an absolute path" 0 export_diagram "$D/flow.drawio"
 check "the PNG holds the rendered diagram" grep -q flow "$D/flow.png"
 check "draw.io gets the fixed HOME" grep -qx "HOME=$REAL_HOME" "$APP/last-call"
+check "draw.io runs with IP traffic blocked" grep -qF '(deny network-outbound (remote ip "*:*"))' "$APP/profile"
+check "draw.io cannot read or write the home folder" grep -qF "(deny file-read* file-write* (subpath \"$REAL_HOME\"))" "$APP/profile"
+check "draw.io keeps its own support folder" grep -qF "(subpath \"$REAL_HOME/Library/Application Support/draw.io\")" "$APP/profile"
 check "the caller's PATH is ignored" [ ! -e "$DECOY/cp-ran" ]
 check "no staging file is left" [ -z "$(find "$D" -name '.drawio-export.*')" ]
 check "the temp dir is removed" [ -z "$(ls -A "$TMP_ROOT")" ]
@@ -107,5 +120,8 @@ check "the temp dir is removed after a failure" [ -z "$(ls -A "$TMP_ROOT")" ]
 sed -e "s|^DRAWIO=.*|DRAWIO=\"$TEST_ROOT/missing\"|" "$SCRIPT" > "$TEST_ROOT/no-app.sh"
 chmod +x "$TEST_ROOT/no-app.sh"
 expect_exit --says "draw.io is not installed" "says when draw.io is missing" 1 "$TEST_ROOT/no-app.sh" "$D/flow.drawio"
+sed -e "s|^SANDBOX_EXEC=.*|SANDBOX_EXEC=\"$TEST_ROOT/missing\"|" "$SCRIPT" > "$TEST_ROOT/no-sandbox.sh"
+chmod +x "$TEST_ROOT/no-sandbox.sh"
+expect_exit --says "sandbox-exec is missing" "refuses to run draw.io without sandbox-exec" 1 "$TEST_ROOT/no-sandbox.sh" "$D/flow.drawio"
 
 finish
