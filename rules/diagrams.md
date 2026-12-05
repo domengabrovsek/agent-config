@@ -55,9 +55,9 @@ Workflow:
 1. Generate the diagram source as XML / CSV / mermaid.
 2. Write it to `docs/diagrams/<topic>.drawio` (or `.csv` / `.mmd` for the latter two formats - then convert).
 3. Call the matching MCP tool to preview in the browser editor.
-4. Export PNG from the drawio editor (`File > Export As > PNG`) and save next to the source as `docs/diagrams/<topic>.png`. Commit both.
+4. Run `~/.agents/scripts/drawio-export.sh docs/diagrams/<topic>.drawio` alone, with no pipe, redirect, `cd`, or chain. It writes `docs/diagrams/<topic>.png` with the draw.io desktop app. Commit both.
 
-The `/diagram` skill automates steps 1-3.
+The `/diagram` skill automates these steps. Without the draw.io desktop app, export the PNG from the editor with `File > Export As > PNG`.
 
 ## Forbidden
 
