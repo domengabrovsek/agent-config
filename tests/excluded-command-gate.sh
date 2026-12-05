@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/pre-excluded-command-gate.sh: only the exact excluded forms
-# of the two sandbox-excluded scripts pass. Every other call to them blocks,
+# of the sandbox-excluded scripts pass. Every other call to them blocks,
 # and unrelated commands or reads of the scripts pass.
 
 # The commands under test are literal text, so their tildes stay quoted.
@@ -55,6 +55,13 @@ check "the production block says to ask the user" says "Never refresh production
 blocks "a fill with a redirect blocks" "~/.agents/scripts/worktree-fill-protected.sh $WT 2>&1"
 blocks "a fill with a substitution blocks" '~/.agents/scripts/worktree-fill-protected.sh "$(pwd)"'
 blocks "a fill with two arguments blocks" "~/.agents/scripts/worktree-fill-protected.sh $WT extra"
+passes "the export with a relative diagram passes" '~/.agents/scripts/drawio-export.sh docs/diagrams/flow.drawio'
+passes "the export with an absolute diagram passes" '~/.agents/scripts/drawio-export.sh /Users/u/dev/repo/docs/diagrams/flow.drawio'
+blocks "an export with a redirect blocks" '~/.agents/scripts/drawio-export.sh docs/diagrams/flow.drawio 2>&1'
+check "the export block prints the exact form" says "~/.agents/scripts/drawio-export.sh docs/diagrams/<name>.drawio"
+blocks "an export after cd blocks" 'cd docs && ~/.agents/scripts/drawio-export.sh diagrams/flow.drawio'
+blocks "an export with two diagrams blocks" '~/.agents/scripts/drawio-export.sh a.drawio b.drawio'
+blocks "an export through bash blocks" 'bash ~/.agents/scripts/drawio-export.sh docs/diagrams/flow.drawio'
 blocks "a fill with a trailing newline command blocks" "$(printf '%s\n%s' "~/.agents/scripts/worktree-fill-protected.sh $WT" 'touch ~/x')"
 
 payload '~/.agents/scripts/gcloud-agent-login.sh nonprod | tail' | SKIP_EXCLUDED_COMMAND_GATE=1 bash "$HOOK" >/dev/null 2>&1
