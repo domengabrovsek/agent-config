@@ -1,9 +1,9 @@
 ---
-name: ship
-description: "Runs pre-launch validation and the release workflow. Use when the user says 'ship', 'release', 'deploy', or 'ready to merge'."
+name: release
+description: "Runs pre-launch validation and the release workflow. Use when the user says 'release', 'cut a release', or 'deploy'."
 ---
 
-Validate and ship: $ARGUMENTS
+Validate and release: $ARGUMENTS
 
 ## Pre-Ship Checklist
 

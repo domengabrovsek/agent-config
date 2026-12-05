@@ -55,7 +55,7 @@ Rows marked **user** start only when you type them.
 | `review-pr` | model | Reviews a PR with severity-tagged findings |
 | `prune` | model | Reviews code only for over-engineering and lists what to delete |
 | `resolve-conflicts` | model | Resolves a merge or rebase conflict by recovering each side's intent |
-| `ship` | model | Runs the pre-launch checklist and release steps |
+| `release` | model | Runs the pre-launch checklist and release steps |
 
 ### Investigate
 
