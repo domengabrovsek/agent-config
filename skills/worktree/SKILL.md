@@ -77,7 +77,7 @@ wt="$(~/.agents/scripts/repo-worktree.sh "<path>" "<slug>" --branch "<branch>" -
 - If the worktree already exists, the script refuses it. Build this instead, which restores every missing protected file from the index:
 
   ```bash
-  cd "<worktree>" && git ls-files --deleted -z -- .husky .claude/settings.json .claude/settings.local.json .claude/hooks .claude/skills .claude/agents .claude/commands | git checkout-index -z --stdin && claude '<task prompt>'
+  cd "<worktree>" && git ls-files --deleted -z -- ':(glob)**/.husky/**' ':(glob)**/.claude/settings.json' ':(glob)**/.claude/settings.local.json' ':(glob)**/.claude/hooks/**' ':(glob)**/.claude/skills/**' ':(glob)**/.claude/agents/**' ':(glob)**/.claude/commands/**' | git checkout-index -z --stdin && claude '<task prompt>'
   ```
 
 Give the user the command and tell them to run it in a terminal, not with the `!` prefix, because `claude` needs its own terminal. Then stop. The command runs outside the sandbox, so it also checks out `.husky` and the `.claude` settings, `hooks`, `skills`, `agents`, and `commands`.
