@@ -37,8 +37,9 @@ If the branch is not safe to remove, stop and explain what's still pending (unpu
    2. Run `~/.agents/scripts/worktree-prune.sh --apply --repo "$MAIN"`. It removes the worktree and deletes its branch when the branch is merged, squash-merged, upstream-gone with nothing unpushed, or at the head of a merged GitHub PR. That covers `--repo` branches, which have no upstream. It also prunes the repo's other merged worktrees.
    3. If the script prints a `!` command because the sandbox cannot delete a protected path, give the user that command and stop.
    4. If `git -C "$MAIN" worktree list` still shows `$WORKTREE`, report the verdict the script printed for it. Stop there unless `--force` was passed.
-   5. With `--force`, confirm the force with the user first, naming any uncommitted files it discards. Then give the user `! git -C "$MAIN" worktree remove --force "$WORKTREE" && git -C "$MAIN" branch -D "$BRANCH"`. Never run the remove in the sandbox: git deletes the worktree's admin dir, then fails on `.husky` or `.claude` paths, and leaves a tree git no longer tracks.
-   6. If an earlier remove already failed that way, git reports `'<worktree>/.git' is not a .git file`. Give the user `! rm -rf "$WORKTREE" && git -C "$MAIN" worktree prune`.
+   5. With `--force`, confirm the force with the user first, naming any uncommitted files it discards. Then give the user `! git -C "<main>" worktree remove --force "<worktree>" && git -C "<main>" branch -D "<branch>"`. Never run the remove in the sandbox: git deletes the worktree's admin dir, then fails on `.husky` or `.claude` paths, and leaves a tree git no longer tracks.
+   6. If an earlier remove already failed that way, git reports `'<worktree>/.git' is not a .git file`. Give the user `! rm -rf "<worktree>" && git -C "<main>" worktree prune`.
+   7. The user's shell has none of the step 1 variables. In each `!` command, write the absolute paths and branch name in place of `<main>`, `<worktree>`, and `<branch>`.
 4. Report what was cleaned up.
 
 ## After cleanup
