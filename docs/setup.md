@@ -113,9 +113,10 @@ The [home repo pattern](https://aihero.dev/the-home-repo-pattern) runs one sessi
 
 - `/worktree --repo <path> <slug>` runs `~/.agents/scripts/repo-worktree.sh` in the session. The script checks out every file except the sandbox-protected `.husky` and `.claude` settings, `hooks`, `skills`, `agents`, and `commands`, and exits 4 when the base tracks any of them.
 - The session then runs `~/.agents/scripts/worktree-fill-protected.sh <worktree>`, which `settings.json` excludes from the sandbox. It copies those files from your main checkout.
-- A session in a non-git hub folder can commit there. A session started inside a git repo may be refused writes to the sibling's `.git/worktrees/<name>`. It then hands off: it prints one command for your terminal that creates the worktree and starts `claude` in it.
+- The session then enters the worktree with `EnterWorktree` and its path. The sandbox lets git write a repo's `.git` only while the session works in one of its worktrees, so the session finishes its commits before switching to another repo.
+- An existing local branch is checked out as it is. A session started inside a git repo may be refused writes to the sibling's `.git/worktrees/<name>`. It then hands off: it prints one command for your terminal that creates the worktree and starts `claude` in it. Start sessions for multi-repo work from a folder that holds the repos and is not itself a repo.
 - The script creates `<repo>/.claude/worktrees/<slug>` and lists the repo in `~/.cache/agent/worktree-repos`. The SessionEnd cleanup hook reads that file and prunes merged worktrees in each listed repo.
-- Subagent `isolation: "worktree"` and `EnterWorktree` create worktrees only in the launch repo. A child repo's work runs in its own session.
+- Subagent `isolation: "worktree"` creates worktrees in the repo the session is in. The session enters a sibling repo's worktree first, then spawns that repo's lanes, and stays there until they finish.
 - Push with `git push origin <branch>`. The new branch has no upstream, and `-u` would write `.git/config`.
 - After merge, the SessionEnd cleanup hook prunes the child worktree. Hooks run outside the sandbox, so it can write the child's `.git/worktrees`.
 

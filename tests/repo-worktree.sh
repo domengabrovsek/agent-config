@@ -68,7 +68,7 @@ check "linked input lands under the main checkout" [ "$(last_line)" = "$CLONE/.c
 
 # Refusals.
 expect_exit --says "already exists" "refuses an existing slug" 1 "$SCRIPT" "$CLONE" first
-expect_exit --says "already exists" "refuses an existing branch" 1 "$SCRIPT" "$CLONE" other --branch feat/first
+expect_exit --says "already checked out" "refuses a branch another worktree holds" 1 "$SCRIPT" "$CLONE" other --branch feat/first
 expect_exit --says "no such directory" "refuses a missing repo" 1 "$SCRIPT" "$TEST_ROOT/nope" slug
 mkdir -p "$TEST_ROOT/plain"
 expect_exit --says "not inside a git work tree" "refuses a non-repo" 1 "$SCRIPT" "$TEST_ROOT/plain" slug
@@ -79,13 +79,22 @@ check "the dirty main checkout keeps its change" grep -q dirty "$CLONE/file.txt"
 check "the new worktree starts clean" [ -z "$(git -C "$CLONE/.claude/worktrees/dirty" status --porcelain)" ]
 git -C "$CLONE" checkout -q -- file.txt
 
+# An existing branch with no worktree is checked out as it is.
+git -C "$CLONE" branch --no-track feat/kept origin/release
+expect_exit --says "existing branch feat/kept" "checks out an existing branch" 0 "$SCRIPT" "$CLONE" kept --branch feat/kept
+check "the existing branch keeps its commit" [ "$(head_of "$CLONE/.claude/worktrees/kept")" = "$REMOTE_RELEASE" ]
+check "the worktree sits on the existing branch" [ "$(branch_of "$CLONE/.claude/worktrees/kept")" = "feat/kept" ]
+git -C "$CLONE" branch --no-track feat/based origin/release
+expect_exit --says "does not apply" "refuses --base with an existing branch" 1 "$SCRIPT" "$CLONE" based --branch feat/based --base main
+check "the refusal leaves no worktree" [ ! -e "$CLONE/.claude/worktrees/based" ]
+
 # Registry: one line per main checkout, however many worktrees it has.
 check "registry lists the main checkout" grep -Fxq "$CLONE" "$REGISTRY"
 check "registry dedups the main checkout" [ "$(grep -Fxc "$CLONE" "$REGISTRY")" -eq 1 ]
 check "registry holds only that line" [ "$(wc -l < "$REGISTRY" | tr -d ' ')" -eq 1 ]
 
 # No upstream and no branch.* config for the new branches; the clone wrote main's.
-for b in feat/first fix/second feat/third; do
+for b in feat/first fix/second feat/third feat/kept; do
   check "no branch config for $b" not git -C "$CLONE" config --get-regexp "^branch\\.$b\\."
 done
 check ".git/config unchanged" [ "$(cat "$CLONE/.git/config")" = "$CONFIG_BEFORE" ]
@@ -115,6 +124,13 @@ expect_exit --says "checkout HEAD -- .husky/pre-commit" "a drifted protected fil
 check "the drifted file stays off the fill list" \
   [ "$(cat "$HUSKY/.git/worktrees/drifted/fill-protected")" = ".claude/skills/x/SKILL.md" ]
 git -C "$HUSKY" checkout -q -- .husky/pre-commit
+
+git -C "$HUSKY" branch --no-track feat/kept-guarded main
+expect_exit --says "worktree-fill-protected.sh" "an existing branch with protected files exits 4" 4 \
+  "$SCRIPT" "$HUSKY" kept-guarded --branch feat/kept-guarded
+check "the existing branch's protected files are left out" [ ! -e "$HUSKY/.claude/worktrees/kept-guarded/.husky/pre-commit" ]
+check "the existing branch's fill list names them" \
+  [ "$(sort "$HUSKY/.git/worktrees/kept-guarded/fill-protected" | tr '\n' ' ')" = ".claude/skills/x/SKILL.md .husky/pre-commit " ]
 
 ONLY="$TEST_ROOT/only-protected"
 mkdir -p "$ONLY/.claude/skills/y"

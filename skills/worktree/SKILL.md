@@ -46,13 +46,21 @@ With `--repo <path>`, the worktree goes in that repo instead of the session's re
 
 ### Create it in this session
 
-1. Run `~/.agents/scripts/repo-worktree.sh "<path>" "<slug>" --branch "<branch>"`, adding `--base <ref>` when the user names a base. Never pass `--allow-protected` here.
-2. If it exits 4, run the exact `~/.agents/scripts/worktree-fill-protected.sh <worktree>` line it prints, alone, with no pipe or redirect. A pre-tool hook rejects any other form.
-3. If it printed `! git ... checkout` lines for drifted files, give them to the user.
-4. Install dependencies as in steps 7 and 8 above.
-5. Work in the worktree with absolute paths or `git -C <worktree>`. Push with `git push origin <branch>`, never `-u`.
+Run this from a folder that holds the repos, such as a hub folder, not from inside another worktree. If the session is in a worktree, leave it first with `ExitWorktree` and `action: "keep"`.
 
-A session in a non-git hub folder can commit in a sibling worktree. A session started inside a git repo may hit a sandbox write error on the sibling's `.git/worktrees/<name>`. On that error, or any other sandbox refusal, stop and hand off. If the worktree or branch already exists, first give the user `git -C "<path>" worktree remove --force "<worktree>"` and `git -C "<path>" branch -D "<branch>"` to run in a terminal, because the script refuses an existing path or branch. Do not clean up from this session.
+1. Run `~/.agents/scripts/repo-worktree.sh "<path>" "<slug>" --branch "<branch>"`. Add `--base <ref>` when the user names a base. Never pass `--allow-protected` here.
+   - A local branch with no worktree is checked out as it is. Leave out `--base` for it.
+   - A branch that exists only on origin takes `--base <branch> --branch <branch>`.
+   - If `<path>/.claude/worktrees/<slug>` already exists, skip to step 4 with that path.
+2. If it exits 4, run the exact `~/.agents/scripts/worktree-fill-protected.sh <worktree>` line it prints, alone, with no pipe or redirect. A pre-tool hook rejects any other form.
+3. If it printed `! git ... checkout` lines for drifted files, give them to the user and continue.
+4. Enter it with `EnterWorktree` and `path: "<worktree>"`. The sandbox lets git write a repo's `.git` only while the session's working directory is a worktree of that repo.
+5. Install dependencies as in steps 7 and 8 above.
+6. Push with `git push origin <branch>`, never `-u`.
+
+Finish every git write in a worktree before you switch away. To move to another repo, run `ExitWorktree` with `action: "keep"`, then repeat these steps there. A switch removes git write access to the worktree you left, and to its teammates' worktrees.
+
+Hand off only when the script or `EnterWorktree` fails on a sandbox refusal. A session started inside a git repo can hit this on the sibling's `.git/worktrees/<name>`.
 
 ### Hand off to a new session
 
