@@ -100,6 +100,11 @@ check "writes nothing outside" [ ! -e "$OUTSIDE/o.png" ]
 ln -s "$OUTSIDE/o.drawio" "$D/link.drawio"
 expect_exit --says "not a regular file" "refuses a symlinked diagram" 1 export_diagram "$D/link.drawio"
 
+printf 'x\n' > "$OUTSIDE/secret"
+ln "$OUTSIDE/secret" "$D/hard.drawio"
+expect_exit --says "more than one link" "refuses a hard-linked diagram" 1 export_diagram "$D/hard.drawio"
+check "a refused diagram writes no PNG" [ ! -e "$D/hard.png" ]
+
 printf 'x\n' > "$D/victim.drawio"
 printf 'keep\n' > "$OUTSIDE/target"
 ln -s "$OUTSIDE/target" "$D/victim.png"

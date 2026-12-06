@@ -73,7 +73,20 @@ fi
 
 TMP=$(mktemp -d "$TMP_ROOT/drawio-export.XXXXXX") || die "cannot create a temp directory"
 trap 'rm -rf -- "$TMP"' EXIT
-cp -- "$SRC" "$TMP/in.drawio" || die "cannot copy $SRC"
+# file_id [-L] <path>: inode and link count. macOS reports another device for
+# /dev/fd/N, so the device stays out. GNU stat first: its -f prints file
+# system status instead of failing.
+file_id() { stat -c '%i:%h' "$@" 2>/dev/null || stat -f '%i:%l' "$@"; }
+# Open the diagram once, then check that the open file is the regular,
+# unlinked file at its path. A symlink or hard link swapped in after the
+# check above cannot point the unsandboxed read at a protected file.
+exec 3< "$SRC" || die "cannot open $SRC"
+OPENED=$(file_id -L /dev/fd/3) || die "cannot stat the open diagram"
+AT_PATH=$(file_id "$SRC") || die "cannot stat $SRC"
+[ -f "$SRC" ] && [ ! -L "$SRC" ] && [ "$OPENED" = "$AT_PATH" ] && [ "${AT_PATH##*:}" = 1 ] \
+  || die "diagram changed, or has more than one link: $SRC"
+cat <&3 > "$TMP/in.drawio" || die "cannot copy $SRC"
+exec 3<&-
 L="$HOME/Library"
 PROFILE="(version 1)
 (allow default)
