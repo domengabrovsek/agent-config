@@ -96,6 +96,7 @@
       "Edit(~/.config/gcloud-agent/targets)",
       "Edit(**/agent-config/scripts/gcloud-agent-login.sh)",
       "Edit(**/agent-config/scripts/worktree-fill-protected.sh)",
+      "Edit(**/agent-config/scripts/drawio-export.sh)",
       "Edit(~/.azure/**)",
       "Edit(**/*.pem)",
       "Edit(**/*.key)",
@@ -518,7 +519,8 @@
     "allowUnsandboxedCommands": false,
     "excludedCommands": [
       "~/.agents/scripts/gcloud-agent-login.sh nonprod",
-      "~/.agents/scripts/worktree-fill-protected.sh *"
+      "~/.agents/scripts/worktree-fill-protected.sh *",
+      "~/.agents/scripts/drawio-export.sh *"
     ],
     "filesystem": {
       "allowWrite": [

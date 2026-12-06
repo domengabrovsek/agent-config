@@ -23,8 +23,8 @@ Read `rules/diagrams.md` if uncertain.
 
 1. Generate drawio XML for the diagram. Use `mcp__drawio__open_drawio_xml` reference (in the tool description) for shape catalogue, edge routing, swimlanes, containers. `(review-time: see section note)`
 2. Write the source to `docs/diagrams/<slug>.drawio`. `(review-time: see section note)`
-3. Call `mcp__drawio__open_drawio_xml` with the XML content - opens in the browser editor for the user to review and export PNG. `(review-time: see section note)`
-4. Instruct the user: `File > Export As > PNG > save to docs/diagrams/<slug>.png`. They commit both files. `(review-time: see section note)`
+3. Call `mcp__drawio__open_drawio_xml` with the XML content, which opens it in the browser editor for review. `(review-time: see section note)`
+4. Run `~/.agents/scripts/drawio-export.sh docs/diagrams/<slug>.drawio` alone, with no pipe, redirect, `cd`, or chain. It writes `docs/diagrams/<slug>.png` outside the sandbox. If it says draw.io is not installed, ask the user to export with `File > Export As > PNG`. Commit both files. `(review-time: see section note)`
 5. In the consuming doc, embed the PNG and describe what it shows in adjacent prose: `(review-time: see section note)`
 
    ```markdown
@@ -45,7 +45,7 @@ Only when drawio is unavailable:
 
 If updating an existing diagram:
 
-- For drawio: edit the `.drawio` source, re-open via MCP, re-export PNG, replace both files. Same commit. `(review-time: see section note)`
+- For drawio: edit the `.drawio` source, re-open via MCP, run `drawio-export.sh` again, and commit both files together. `(review-time: see section note)`
 - For mermaid: convert it to drawio. Feed the block to `mcp__drawio__open_drawio_mermaid`, save the result as `.drawio`, and replace the block with the PNG embed. `(review-time: see section note)`
 
 ## Anti-patterns

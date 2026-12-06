@@ -247,6 +247,15 @@ describe('Bash rule bypasses', () => {
     assert.equal(denied(`~/.agents/scripts/worktree-fill-protected.sh ${HOME}/dev/r/.claude/worktrees/x`), undefined);
   });
 
+  it('guards the live draw.io export script but lets the excluded command and worktrees through', () => {
+    const edit = (file_path: string) => evaluate({ tool_name: 'Edit', tool_input: { file_path }, cwd: CWD }, realRules, { home: HOME })?.rule;
+    const rule = 'Edit(**/agent-config/scripts/drawio-export.sh)';
+    assert.equal(edit(`${HOME}/dev/agent-config/scripts/drawio-export.sh`), rule);
+    assert.equal(denied(`echo x > ${HOME}/dev/agent-config/scripts/drawio-export.sh`), rule);
+    assert.equal(edit(`${HOME}/dev/agent-config/.claude/worktrees/x/scripts/drawio-export.sh`), undefined);
+    assert.equal(denied('~/.agents/scripts/drawio-export.sh docs/diagrams/flow.drawio'), undefined);
+  });
+
   it('matches a file tool target through a symlinked directory', () => {
     const home = mkdtempSync(join(tmpdir(), 'deny-gate-home-'));
     try {
