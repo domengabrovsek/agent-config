@@ -38,12 +38,13 @@ passwd_home() {
   eval "printf '%s\n' ~$user"
 }
 
-# The test suite rewrites these five lines.
+# The test suite rewrites these six lines.
 HOME=$(passwd_home)
 DEV_ROOT="$HOME/dev"
 DRAWIO=/Applications/draw.io.app/Contents/MacOS/draw.io
 TMP_ROOT=/tmp
 SANDBOX_EXEC=/usr/bin/sandbox-exec
+LIMIT=120
 
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
 [ $# -eq 1 ] || { echo "Usage: drawio-export.sh <dir>/<name>.drawio" >&2; exit 2; }
@@ -100,9 +101,23 @@ PROFILE="(version 1)
   (subpath \"$L/HTTPStorages/com.jgraph.drawio.desktop\")
   (subpath \"$L/Logs/draw.io\"))
 (allow file-read* (subpath \"$L/Fonts\"))"
-"$SANDBOX_EXEC" -p "$PROFILE" "$DRAWIO" --export --format png --output "$TMP/out.png" "$TMP/in.drawio" >"$TMP/log" 2>&1 \
-  || { cat -- "$TMP/log" >&2; die "draw.io export failed for $SRC"; }
-[ -f "$TMP/out.png" ] && [ ! -L "$TMP/out.png" ] || { cat -- "$TMP/log" >&2; die "draw.io wrote no PNG for $SRC"; }
+# Chromium cannot start its own sandbox inside this profile, so --no-sandbox
+# hands confinement to the profile. A watchdog stops a hung export after LIMIT
+# seconds.
+"$SANDBOX_EXEC" -p "$PROFILE" "$DRAWIO" --no-sandbox --disable-gpu \
+  --export --format png --output "$TMP/out.png" "$TMP/in.drawio" >"$TMP/log" 2>&1 &
+PID=$!
+( sleep "$LIMIT" && touch "$TMP/timed-out" && kill "$PID" ) >/dev/null 2>&1 &
+WATCH=$!
+RC=0
+wait "$PID" 2>/dev/null || RC=$?
+{ kill "$WATCH" && wait "$WATCH"; } 2>/dev/null || true
+if [ -e "$TMP/timed-out" ]; then
+  tail -n 20 -- "$TMP/log" >&2
+  die "draw.io did not finish within $LIMIT seconds for $SRC"
+fi
+[ "$RC" -eq 0 ] || { tail -n 20 -- "$TMP/log" >&2; die "draw.io export failed for $SRC"; }
+[ -f "$TMP/out.png" ] && [ ! -L "$TMP/out.png" ] || { tail -n 20 -- "$TMP/log" >&2; die "draw.io wrote no PNG for $SRC"; }
 [ "$(head -c 8 -- "$TMP/out.png" | od -An -tx1 | tr -d ' \n')" = 89504e470d0a1a0a ] || die "draw.io output is not a PNG"
 
 # GNU stat first: its -f prints file system status instead of failing.

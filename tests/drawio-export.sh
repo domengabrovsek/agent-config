@@ -30,6 +30,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 grep -q FAIL "$in" && { echo "render error"; exit 1; }
+grep -q SLOW "$in" && sleep 30
 if grep -q NOTPNG "$in"; then echo text > "$out"; exit 0; fi
 { printf '\211PNG\r\n\032\n'; cat "$in"; } > "$out"
 EOF
@@ -48,6 +49,7 @@ sed -e "s|^HOME=\$(passwd_home)\$|HOME=\"$REAL_HOME\"|" \
   -e "s|^DRAWIO=.*|DRAWIO=\"$APP/draw.io\"|" \
   -e "s|^TMP_ROOT=.*|TMP_ROOT=\"$TMP_ROOT\"|" \
   -e "s|^SANDBOX_EXEC=.*|SANDBOX_EXEC=\"$APP/sandbox-exec\"|" \
+  -e "s|^LIMIT=.*|LIMIT=2|" \
   "$PROJECT_DIR/scripts/drawio-export.sh" > "$SCRIPT"
 chmod +x "$SCRIPT"
 
@@ -70,6 +72,7 @@ check "draw.io gets the fixed HOME" grep -qx "HOME=$REAL_HOME" "$APP/last-call"
 check "draw.io runs with IP traffic blocked" grep -qF '(deny network-outbound (remote ip "*:*"))' "$APP/profile"
 check "draw.io cannot read or write the home folder" grep -qF "(deny file-read* file-write* (subpath \"$REAL_HOME\"))" "$APP/profile"
 check "draw.io keeps its own support folder" grep -qF "(subpath \"$REAL_HOME/Library/Application Support/draw.io\")" "$APP/profile"
+check "Chromium's own sandbox is off inside the profile" grep -qx -- --no-sandbox "$APP/last-call"
 check "the caller's PATH is ignored" [ ! -e "$DECOY/cp-ran" ]
 check "no staging file is left" [ -z "$(find "$D" -name '.drawio-export.*')" ]
 check "the temp dir is removed" [ -z "$(ls -A "$TMP_ROOT")" ]
@@ -117,6 +120,9 @@ expect_exit --says "destination is not a regular file" "refuses a directory dest
 printf 'FAIL\n' > "$D/broken.drawio"
 expect_exit --says "render error" "a failed render passes on draw.io's output" 1 export_diagram "$D/broken.drawio"
 check "a failed render writes no PNG" [ ! -e "$D/broken.png" ]
+printf 'SLOW\n' > "$D/slow.drawio"
+expect_exit --says "did not finish within 2 seconds" "stops a hung export" 1 export_diagram "$D/slow.drawio"
+check "a hung export writes no PNG" [ ! -e "$D/slow.png" ]
 printf 'NOTPNG\n' > "$D/text.drawio"
 expect_exit --says "not a PNG" "refuses output that is not a PNG" 1 export_diagram "$D/text.drawio"
 check "a non-PNG output stays out of the repo" [ ! -e "$D/text.png" ]
