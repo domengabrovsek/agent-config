@@ -132,8 +132,16 @@ fi
 link_count() { stat -c %h -- "$1" 2>/dev/null || stat -f %l -- "$1"; }
 
 cd -P -- "$DIR" && [ "$(pwd -P)" = "$DIR" ] || die "directory moved: $DIR"
-STAGE=$(mktemp "./.drawio-export.XXXXXX") || die "cannot write in $DIR"
-if ! { cat -- "$TMP/out.png" > "$STAGE" && chmod 644 "$STAGE" && mv -f -- "$STAGE" "$OUT"; }; then
+# noclobber opens the stage with O_EXCL, so a file or symlink planted at its
+# name fails the open instead of taking the write. umask 022 gives it mode 644.
+STAGE="./.drawio-export.$$.$RANDOM"
+set -C
+exec 4> "$STAGE" || die "cannot write in $DIR"
+set +C
+# mv -h (BSD) and -T (GNU) rename onto a symlinked destination instead of
+# moving into the directory it points to.
+case "$(uname -s)" in Darwin) MV_FLAG=-h ;; *) MV_FLAG=-T ;; esac
+if ! { cat -- "$TMP/out.png" >&4 && exec 4>&- && mv -f "$MV_FLAG" -- "$STAGE" "$OUT"; }; then
   rm -f -- "$STAGE"
   die "cannot write $DIR/$OUT"
 fi
