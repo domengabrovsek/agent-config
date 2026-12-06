@@ -49,7 +49,7 @@ sed -e "s|^HOME=\$(passwd_home)\$|HOME=\"$REAL_HOME\"|" \
   -e "s|^DRAWIO=.*|DRAWIO=\"$APP/draw.io\"|" \
   -e "s|^TMP_ROOT=.*|TMP_ROOT=\"$TMP_ROOT\"|" \
   -e "s|^SANDBOX_EXEC=.*|SANDBOX_EXEC=\"$APP/sandbox-exec\"|" \
-  -e "s|^LIMIT=.*|LIMIT=2|" \
+  -e "s|^LIMIT=.*|LIMIT=3|" \
   "$PROJECT_DIR/scripts/drawio-export.sh" > "$SCRIPT"
 chmod +x "$SCRIPT"
 
@@ -122,7 +122,7 @@ printf 'FAIL\n' > "$D/broken.drawio"
 expect_exit --says "render error" "a failed render passes on draw.io's output" 1 export_diagram "$D/broken.drawio"
 check "a failed render writes no PNG" [ ! -e "$D/broken.png" ]
 printf 'SLOW\n' > "$D/slow.drawio"
-expect_exit --says "did not finish within 2 seconds" "stops a hung export" 1 export_diagram "$D/slow.drawio"
+expect_exit --says "did not finish within 3 seconds" "stops a hung export" 1 export_diagram "$D/slow.drawio"
 check "a hung export writes no PNG" [ ! -e "$D/slow.png" ]
 printf 'NOTPNG\n' > "$D/text.drawio"
 expect_exit --says "not a PNG" "refuses output that is not a PNG" 1 export_diagram "$D/text.drawio"

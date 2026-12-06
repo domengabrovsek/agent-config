@@ -109,7 +109,13 @@ PROFILE="(version 1)
 (cd -- "$TMP" && exec "$SANDBOX_EXEC" -p "$PROFILE" "$DRAWIO" --no-sandbox --disable-gpu \
   --export --format png --output "$TMP/out.png" "$TMP/in.drawio") >"$TMP/log" 2>&1 &
 PID=$!
-( sleep "$LIMIT" && touch "$TMP/timed-out" && kill "$PID" ) >/dev/null 2>&1 &
+# The watchdog stops its own sleep on TERM, so a finished export leaves none.
+(
+  sleep "$LIMIT" &
+  SLEEP=$!
+  trap 'kill "$SLEEP"; exit 0' TERM
+  wait "$SLEEP" && touch "$TMP/timed-out" && kill "$PID"
+) >/dev/null 2>&1 &
 WATCH=$!
 RC=0
 wait "$PID" 2>/dev/null || RC=$?
