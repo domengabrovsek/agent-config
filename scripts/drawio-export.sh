@@ -44,7 +44,7 @@ DEV_ROOT="$HOME/dev"
 DRAWIO=/Applications/draw.io.app/Contents/MacOS/draw.io
 TMP_ROOT=/tmp
 SANDBOX_EXEC=/usr/bin/sandbox-exec
-LIMIT=120
+LIMIT=60
 
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
 [ $# -eq 1 ] || { echo "Usage: drawio-export.sh <dir>/<name>.drawio" >&2; exit 2; }
@@ -104,8 +104,10 @@ PROFILE="(version 1)
 # Chromium cannot start its own sandbox inside this profile, so --no-sandbox
 # hands confinement to the profile. A watchdog stops a hung export after LIMIT
 # seconds.
-"$SANDBOX_EXEC" -p "$PROFILE" "$DRAWIO" --no-sandbox --disable-gpu \
-  --export --format png --output "$TMP/out.png" "$TMP/in.drawio" >"$TMP/log" 2>&1 &
+# draw.io starts in the temp dir, because the profile denies reading the
+# caller's directory under HOME and Electron fails without a readable cwd.
+(cd -- "$TMP" && exec "$SANDBOX_EXEC" -p "$PROFILE" "$DRAWIO" --no-sandbox --disable-gpu \
+  --export --format png --output "$TMP/out.png" "$TMP/in.drawio") >"$TMP/log" 2>&1 &
 PID=$!
 ( sleep "$LIMIT" && touch "$TMP/timed-out" && kill "$PID" ) >/dev/null 2>&1 &
 WATCH=$!

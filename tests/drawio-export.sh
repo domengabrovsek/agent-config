@@ -23,7 +23,7 @@ mkdir -p "$HOME"
 # diagram was rendered. A diagram holding FAIL fails; NOTPNG writes text.
 stub "$APP" draw.io <<'EOF'
 #!/bin/bash
-printf '%s\n' "HOME=$HOME" "$@" > "$(dirname "$0")/last-call"
+printf '%s\n' "HOME=$HOME" "PWD=$(pwd)" "$@" > "$(dirname "$0")/last-call"
 out=""; in=""
 while [ $# -gt 0 ]; do
   case "$1" in --output) out="$2"; shift ;; --export|--format|png) ;; *) in="$1" ;; esac
@@ -72,6 +72,7 @@ check "draw.io gets the fixed HOME" grep -qx "HOME=$REAL_HOME" "$APP/last-call"
 check "draw.io runs with IP traffic blocked" grep -qF '(deny network-outbound (remote ip "*:*"))' "$APP/profile"
 check "draw.io cannot read or write the home folder" grep -qF "(deny file-read* file-write* (subpath \"$REAL_HOME\"))" "$APP/profile"
 check "draw.io keeps its own support folder" grep -qF "(subpath \"$REAL_HOME/Library/Application Support/draw.io\")" "$APP/profile"
+check "draw.io starts in its temp dir" grep -q "^PWD=$TMP_ROOT/drawio-export\." "$APP/last-call"
 check "Chromium's own sandbox is off inside the profile" grep -qx -- --no-sandbox "$APP/last-call"
 check "the caller's PATH is ignored" [ ! -e "$DECOY/cp-ran" ]
 check "no staging file is left" [ -z "$(find "$D" -name '.drawio-export.*')" ]
