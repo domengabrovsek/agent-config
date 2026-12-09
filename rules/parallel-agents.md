@@ -8,7 +8,7 @@
 
 - Each teammate owns a distinct set of files. Never assign two teammates the same file `(review-time: requires knowing the file plan)`
 - Spawn each lane-mode teammate with `isolation: "worktree"` from its repo's worktree, and stay until it finishes. Switching drops its git access `(review-time: tool-call ordering)`
-- Run at most 5 teammates at once, and more slices go in rounds. Spawn one teammate per independent seam the work has, not a quota `(review-time: parallelism ceiling)`
+- Run at most 5 teammates at once. Put more slices in later rounds. Spawn one teammate per independent seam, not a quota `(review-time: parallelism ceiling)`
 - Brief each teammate self-contained: goal, exact file paths, constraints and patterns to match, and the command that verifies the work `(review-time: prompt-quality judgment)`
 - Launch independent teammates in one message with multiple Agent calls `(review-time: message-shape choice)`
 - Lane mode: wait for completion notifications, do not poll. Panel mode inverts this - coordinate actively via SendMessage during the cross-challenge round `(review-time: behavioral discipline, mode-dependent)`
