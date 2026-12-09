@@ -442,15 +442,6 @@
     ],
     "SessionStart": [
       {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo 'Reminder: follow the workflow (Research - Grill - Spec and plan - Implement - Summarize). Use /grill-with-docs for alignment. Minimal fix first for bugs. Run /verify-done before opening a PR. Current year: 2026.'"
-          }
-        ]
-      },
-      {
         "matcher": "startup",
         "hooks": [
           {

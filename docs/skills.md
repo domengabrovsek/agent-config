@@ -98,7 +98,7 @@ Rows marked **user** start only when you type them.
 ![Deliver flow](diagrams/deliver-flow.png)
 *Source: [`deliver-flow.drawio`](diagrams/deliver-flow.drawio)*
 
-The diagram shows the stages top to bottom: `/research` when the code is unfamiliar, `/spec`, the user's approval in red, `/worktree` and `/plan`, the `/build` slice loop, the Spec Verifier and `/verify-done`, `/mr`, then `/ci` and `/pr-comments`, and a final report. On the right, `pre-edit-test-lock.sh` gates the slice loop, the PR gates (`pre-pr-test-gate.sh`, `pre-pr-evidence-gate.sh`, `pre-pr-body-gate.sh`, `prose-gate.sh`) gate `/mr`, and `pre-pr-reply-gate.sh` gates comment replies. The two loops on the left send a failed criterion or a red CI run back to the slice loop.
+The diagram shows the stages top to bottom: `/research` when the code is unfamiliar, `/spec`, the user's approval in red, `/worktree` and `/plan`, the `/build` slice loop and branch review, `/verify-done` with its Spec Verifier, `/mr`, then `/ci` and `/pr-comments`, and a final report. On the right, `pre-edit-test-lock.sh` gates the slice loop, the PR gates (`pre-pr-test-gate.sh`, `pre-pr-evidence-gate.sh`, `pre-pr-body-gate.sh`, `prose-gate.sh`) gate `/mr`, and `pre-pr-reply-gate.sh` gates comment replies. The two loops on the left send a failed criterion or a red CI run back to the slice loop.
 
 The run stops for you when:
 
@@ -111,17 +111,17 @@ Anything else it cannot resolve goes under **Blocked on me** in `tasks.md`, and 
 
 ## The slice loop in `/build`
 
-The author of code never grades it. Each slice with tests runs this loop:
+The author of code never grades it. Each slice with tests runs steps 1 and 2, and the branch then runs one review:
 
 | Step | Who | Does |
 | --- | --- | --- |
 | 1 | QA Expert | Writes failing tests at the spec's seams, commits them, and lists them in `tests.lock` |
 | 2 | Implementer | Makes the tests pass. `pre-edit-test-lock.sh` blocks edits to locked tests |
-| 3 | Review panel | PR Reviewer, Cybersecurity Expert, and Spec Verifier, plus GDPR, UX, or PostgreSQL Expert when the diff touches their domain |
+| 3 | Review panel | After the last slice: PR Reviewer and Cybersecurity Expert on the branch diff, plus GDPR, UX, or PostgreSQL Expert when the diff touches their domain |
 | 4 | Implementer, QA Expert | Fix code findings and test findings |
 | 5 | Review panel | Re-reviews until no blocker remains, up to three rounds |
 
-After the last slice, the Spec Verifier runs each acceptance criterion's check at HEAD and records PASS or FAIL in `evidence.md`. `pre-pr-evidence-gate.sh` blocks the PR until every automated criterion passes at HEAD.
+`/verify-done` then runs the Spec Verifier, which runs each acceptance criterion's check at HEAD and records PASS or FAIL in `evidence.md`. `pre-pr-evidence-gate.sh` blocks the PR until every automated criterion passes at HEAD.
 
 ## `/drive-fleet` and `/wayfinder`
 

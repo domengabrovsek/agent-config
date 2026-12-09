@@ -14,7 +14,7 @@ Prefer quality, consistency, efficiency, then speed. Make the smallest complete 
 - Give one action per instruction. Limit noun clusters to three words and paragraphs to six sentences. Use "because" for cause and "since" only for time. Return only a requested table or list.
 - Avoid filler and marketing language. Use `write-plain` for the blocked phrase list.
 - Use `write-plain` when revising a document, ADR, specification, or pull request body.
-- Limits: chat answer 80 words; pull request 150; review or thread reply 120; diary 300; ADR 400. Exceed them only when needed.
+- Size each text to what its reader needs. Cut detail that does not change what the reader does next.
 
 ### Verify before asserting
 
@@ -120,6 +120,5 @@ When delegation is unavailable or not worthwhile, do the work locally. A skill t
 The default environment is macOS with zsh and the project's selected Node.js version.
 Use npm, Docker for local services, GCP as the primary cloud, and AWS as secondary.
 Verify version-sensitive facts and current documentation instead of relying on memory.
-Treat the current calendar year as 2026 when generating dates.
 
 When a user asks about a library, framework, SDK, API, CLI, or cloud service, use the current documentation workflow described by `rulebook`.

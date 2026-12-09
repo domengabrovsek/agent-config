@@ -9,7 +9,7 @@ Writing style lives in `AGENTS.md` under "Read this first". This file covers tur
 A one-line answer is a complete reply.
 
 - Open with the answer. Add only the detail that changes what the user does next `(review-time: see section note)`
-- Report finished work in up to three lines: what changed, where, and what is next `(review-time: see section note)`
+- Report finished work as what changed, where, and what is next. Leave out steps the user does not need `(review-time: see section note)`
 - Ask one question per turn. Wait for the answer before the next one. No stacking, no bundling, no "and also confirm X, Y, Z". Many things to clarify? Ask the single most blocking one `(review-time: see section note)`
 - Lead with your recommendation, then ask for confirmation or pushback. An open "what do you think?" wastes a turn `(review-time: see section note)`
 - Print the full URL for anything linkable you mention: PRs, issues, Jira keys, commits, CI runs, dashboards, Sentry issues, cloud console resources. Never a bare identifier. If you cannot build the URL, say so `(review-time: see section note)`

@@ -131,8 +131,12 @@ The per-branch table of each criterion's status, check output, and the commit it
 _Avoid_: "test report".
 
 **Slice loop**:
-The per-slice cycle in `build`: the QA Expert writes and locks failing tests, an implementer makes them pass, a read-only panel reviews, and fixes are re-reviewed up to three rounds.
+The per-slice cycle in `build`: the QA Expert writes and locks failing tests, and an implementer makes them pass.
 _Avoid_: "TDD loop" for the multi-role cycle.
+
+**Branch review**:
+The single review in `build` after the last slice: a read-only panel reviews the branch diff, and fixes are re-reviewed up to three rounds.
+_Avoid_: "slice review", since the panel reviews the whole branch.
 
 **Blocked on me**:
 The heading that ends a run and a PR body, listing what only the user can do: manual criteria, escalations, and drafted replies to humans.

@@ -4,7 +4,7 @@
 
 ## Default
 
-Self-explanatory code gets no comment. Code carrying a hidden constraint, a subtle invariant, a workaround, or context a reader cannot derive locally gets the shortest comment that captures it.
+Match the surrounding code's comment density, naming, and idiom. Comment only what the code cannot show: a hidden constraint, a subtle invariant, a workaround, or context a reader cannot derive locally. Use the shortest comment that captures it.
 
 ## When a comment earns its place
 

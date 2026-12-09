@@ -16,4 +16,4 @@ Save the research artifact to `$STATE/research/YYYY-MM-DD-research-<topic>.md` (
 - **Constraints**: technical or business limitations
 - **Related code**: key files and functions involved
 
-Do NOT propose solutions yet. Research only.
+Record facts, not solutions. Solutions come in `/plan`, after the user has seen the findings.

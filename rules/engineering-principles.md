@@ -16,9 +16,3 @@
 ## When information conflicts
 
 Rules files beat specs, specs beat source code, source code beats error output, error output beats conversation history. Conversation history is the least reliable of the five: it goes stale and gets misremembered `(review-time: source-of-truth ranking)`
-
-## Exploration guard rails
-
-- Open-ended task? Explore briefly, then start writing. Partial progress beats a perfect plan `(review-time: time-budget judgment)`
-- Reading files for more than 5 minutes with no code produced? Stop and implement with what you know `(review-time: requires self-tracking)`
-- Never spend a whole session on analysis without producing a working artifact `(review-time: session-shape judgment)`

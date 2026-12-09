@@ -1,17 +1,18 @@
 # Expert Agent Routing
 
-**When to apply:** a task touches a specialized domain. Skip for typos, one-liners, and config tweaks.
+**When to apply:** deciding whether to hand work to a persona teammate.
 
-Spawn a teammate via the Agent tool with the matching `subagent_type`. It loads the persona in its own context and returns a summary.
+A teammate re-reads its context and reports back, and you then read the report. Delegate only when that cost pays off.
 
+- Delegate a sizeable, independent part. Examples: a wide investigation, a lane with its own files, or a review needing fresh eyes `(review-time: task-shape judgment)`
+- Do the work yourself when a few reads, edits, or checks cover it `(review-time: task-shape judgment)`
+- Brief the teammate fully the first time. Act on its summary rather than redoing its work `(review-time: about how the brief and reply get used)`
 - Never read `agents/*.md` into the main conversation. That pollutes context and bleeds the persona's bias into unrelated work later in the session `(review-time: file-access decision, not a code pattern)`
-- Act on the teammate's summary, not on the persona file `(review-time: about how the reply gets used)`
 - Teammates may disagree. Surface the conflict to the user rather than silently picking a side `(review-time: requires reading several teammate outputs)`
-- A task crossing domains spawns its teammates in parallel, in one message `(review-time: requires recognizing the cross-domain shape)`
 
 ## Personas
 
-| `subagent_type` | Spawn when the task touches... |
+| `subagent_type` | Covers |
 | --- | --- |
 | `Staff Engineer` | Architecture, DDD, module boundaries, system-level design |
 | `Backend Staff Engineer` | Node.js APIs, server logic, data pipelines, caching, rate limiting |
@@ -31,4 +32,4 @@ Spawn a teammate via the Agent tool with the matching `subagent_type`. It loads 
 | `UX Expert` | Usability, accessibility, WCAG, interaction design |
 | `Spec Verifier` | Checking an implementation against its spec's acceptance criteria before a PR |
 
-Pair them where the work crosses a seam: UI work takes Frontend plus UX, EU data handling adds GDPR, a security-sensitive PR takes PR Reviewer plus Cybersecurity.
+A change that touches authentication, secrets, user input, or outbound requests gets a `Cybersecurity Expert` review before its PR opens. A change that handles personal data of EU subjects also gets a `GDPR Expert` review `(review-time: classifying a change as security-sensitive needs judgment)`

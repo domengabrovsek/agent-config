@@ -7,7 +7,7 @@ Investigate the issue: $ARGUMENTS
 
 Resolve `$STATE` first: `.claude/state` in the main checkout of the repo being changed, per `rules/state-persistence.md`.
 
-Hard rule: do NOT write any fix until Phase 3 is reached and the user (or the evidence in Phase 2) has confirmed the root cause.
+Write a fix only in Phase 3, after the evidence or the user confirms the root cause. A fix for an unconfirmed cause tends to hide the symptom and leave the bug.
 
 ## Phase 1 - Evidence
 
