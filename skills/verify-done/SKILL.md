@@ -1,6 +1,6 @@
 ---
 name: verify-done
-description: "Runs the comprehensive quality gate before declaring work done: the repo's `npm run verify` when package.json declares it, otherwise the checks CI runs, then reviews git status and the session diff. Use when the user says 'verify done' or '/verify-done', or before pushing any branch."
+description: "Runs the comprehensive quality gate before declaring work done: the repo's `npm run verify` when package.json declares it, otherwise the checks CI runs, then reviews git status and the session diff, and runs the Spec Verifier when a spec matches the branch. Use when the user says 'verify done' or '/verify-done', or before pushing any branch."
 ---
 
 Comprehensive quality gate before declaring work done.

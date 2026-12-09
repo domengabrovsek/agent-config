@@ -131,7 +131,7 @@ The per-branch table of each criterion's status, check output, and the commit it
 _Avoid_: "test report".
 
 **Slice loop**:
-The per-slice cycle in `build`: the QA Expert writes and locks failing tests, an implementer makes them pass, a read-only panel reviews, and fixes are re-reviewed up to three rounds.
+The per-slice cycle in `build`: the QA Expert writes and locks failing tests, and an implementer makes them pass. After the last slice, a read-only panel reviews the branch diff once, and fixes are re-reviewed up to three rounds.
 _Avoid_: "TDD loop" for the multi-role cycle.
 
 **Blocked on me**:

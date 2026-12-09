@@ -39,11 +39,12 @@ When a plan slice lists **Tests first**, run it as a loop with separate roles. T
 
 1. **Tests**: a `QA Expert` subagent writes the slice's tests at the spec's seams and runs them. Each must fail for the expected reason. It commits them as `test(...)` and appends their paths to `$STATE/runs/<branch-slug>/tests.lock` `(review-time: see section note)`
 2. **Implement**: the domain persona from `rules/agent-routing.md`, or this session for a single lane, makes the tests pass. `hooks/pre-edit-test-lock.sh` blocks edits to locked tests. A test it believes is wrong goes back to the `QA Expert` with the reason. Checkpoint as above `(review-time: see section note)`
+
 The slice is done when its tests pass. Review happens once for the whole branch, below.
 
 ## Branch Review
 
-Review the branch diff once, after the last slice. One pass costs less than one per slice, and the reviewers see how the slices fit together:
+Every plan gets this review, with or without Tests-first slices. Review the branch diff once, after the last slice. One pass costs less than one per slice, and the reviewers see how the slices fit together:
 
 1. **Review panel**: in one message, spawn read-only reviewers on the branch diff: `PR Reviewer` and `Cybersecurity Expert`. Add `GDPR Expert`, `UX Expert`, or `PostgreSQL Expert` when the diff touches their domain `(review-time: see section note)`
 2. **Verify findings**: check each blocker and issue against the code or a reproduction before accepting it. Drop a finding with no file and line or no evidence `(review-time: see section note)`

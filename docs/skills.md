@@ -98,7 +98,7 @@ Rows marked **user** start only when you type them.
 ![Deliver flow](diagrams/deliver-flow.png)
 *Source: [`deliver-flow.drawio`](diagrams/deliver-flow.drawio)*
 
-The diagram shows the stages top to bottom: `/research` when the code is unfamiliar, `/spec`, the user's approval in red, `/worktree` and `/plan`, the `/build` slice loop, the Spec Verifier and `/verify-done`, `/mr`, then `/ci` and `/pr-comments`, and a final report. On the right, `pre-edit-test-lock.sh` gates the slice loop, the PR gates (`pre-pr-test-gate.sh`, `pre-pr-evidence-gate.sh`, `pre-pr-body-gate.sh`, `prose-gate.sh`) gate `/mr`, and `pre-pr-reply-gate.sh` gates comment replies. The two loops on the left send a failed criterion or a red CI run back to the slice loop.
+The diagram shows the stages top to bottom: `/research` when the code is unfamiliar, `/spec`, the user's approval in red, `/worktree` and `/plan`, the `/build` slice loop and branch review, `/verify-done` with its Spec Verifier, `/mr`, then `/ci` and `/pr-comments`, and a final report. On the right, `pre-edit-test-lock.sh` gates the slice loop, the PR gates (`pre-pr-test-gate.sh`, `pre-pr-evidence-gate.sh`, `pre-pr-body-gate.sh`, `prose-gate.sh`) gate `/mr`, and `pre-pr-reply-gate.sh` gates comment replies. The two loops on the left send a failed criterion or a red CI run back to the slice loop.
 
 The run stops for you when:
 
