@@ -91,11 +91,11 @@ Worktrees follow from the shape: lanes change files, so they need isolation, and
 
 ## Routing
 
-The table in [`rules/agent-routing.md`](../rules/agent-routing.md) maps a domain trigger to each persona's `subagent_type`. It routes 17 personas; Doc Reader has no row. A task that crosses domains spawns its personas in parallel, in one message. A new API endpoint, for example, spawns the Backend Staff Engineer, the Cybersecurity Expert, and the QA Expert.
+The table in [`rules/agent-routing.md`](../rules/agent-routing.md) lists what each persona's `subagent_type` covers. It lists 17 personas; Doc Reader has no row. The session delegates only when a part is sizeable and independent, or needs a persona's depth or a fresh context. A few reads or edits stay in the session, because each teammate re-reads its context and the session then reads its report. A security-sensitive change always gets a Cybersecurity Expert review.
 
 ## Parallelism limits
 
-`rules/parallel-agents.md` sets a target of 4 teammates at once and a ceiling of 5. More slices run in rounds. The reasons:
+`rules/parallel-agents.md` sets a ceiling of 5 teammates at once, with one teammate per independent seam. More slices run in rounds. The reasons for the ceiling:
 
 - **Merge conflict surface** scales as n*(n-1)/2: 4 agents = 6 pair combinations, 5 = 10, 8 = 28. The jump from 4 to 5 is acceptable; past 5 it gets painful fast.
 - **Review bandwidth**: reviewing 4 separate diffs in one sitting is the upper edge of what a human can do without rubber-stamping.
