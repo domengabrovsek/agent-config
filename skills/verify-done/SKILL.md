@@ -23,5 +23,5 @@ Resolve `$STATE` first: `.claude/state` in the main checkout of the repo being c
 5. **Spec check**: if a spec in `$STATE/specs/` has `branch: <current branch>`, spawn the `Spec Verifier` and include its verdict. Any automated criterion not PASS at HEAD fails the gate.
 
 If all CI steps pass and git status is clean: output "READY - all quality gates passed."
-If any step fails: list failures and stop. Do NOT declare work done.
+If any step fails: list the failures and stop. Work with a failing step is not done.
 If no CI configuration is found, say so and ask the user what checks to run.
