@@ -30,7 +30,7 @@ Ask before expanding scope. Never change production request handling only to sat
 
 ### Knowledge base
 
-In repos under `~/dev/personal`, read `System map.md` and `repos/<repo>.md` in `~/dev/personal/knowledge-base`, if present. Fix wrong notes there by pull request.
+In repos under `~/dev/personal`, read `System map.md` and `repos/<repo>.md` in `~/dev/personal/knowledge-base`, if present. Fix notes your change makes wrong by pull request.
 
 ## Skills and detailed rules
 
