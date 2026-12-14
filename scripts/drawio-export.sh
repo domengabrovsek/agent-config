@@ -102,11 +102,12 @@ PROFILE="(version 1)
   (subpath \"$L/Logs/draw.io\"))
 (allow file-read* (subpath \"$L/Fonts\"))"
 # Chromium cannot start its own sandbox inside this profile, so --no-sandbox
-# hands confinement to the profile. A watchdog stops a hung export after LIMIT
+# hands confinement to the profile. --use-mock-keychain keeps Electron from
+# asking for the login keychain, which the profile hides, so no dialog blocks. A watchdog stops a hung export after LIMIT
 # seconds.
 # draw.io starts in the temp dir, because the profile denies reading the
 # caller's directory under HOME and Electron fails without a readable cwd.
-(cd -- "$TMP" && exec "$SANDBOX_EXEC" -p "$PROFILE" "$DRAWIO" --no-sandbox --disable-gpu \
+(cd -- "$TMP" && exec "$SANDBOX_EXEC" -p "$PROFILE" "$DRAWIO" --no-sandbox --disable-gpu --use-mock-keychain \
   --export --format png --output "$TMP/out.png" "$TMP/in.drawio") >"$TMP/log" 2>&1 &
 PID=$!
 # The watchdog stops its own sleep on TERM, so a finished export leaves none.
