@@ -178,7 +178,7 @@ test('inside herdr, the summary goes to the sidebar as the focus token', async (
   expect(ran).toEqual([
     clear,
     clear,
-    ['herdr', 'pane', 'report-metadata', 'w1:p2', '--source', 'agent-config:session-focus', '--token', 'focus=Herdr Sidebar Focus'],
+    ['herdr', 'pane', 'report-metadata', 'w1:p2', '--source', 'agent-config:session-focus', '--token', 'focus=Herdr Sidebar Focus', '--clear-token', 'title'],
   ])
 })
 
@@ -204,7 +204,7 @@ test('each prompt resends the current label to herdr before the new summary', as
   await $.prompt.submit(submit('second'))
   await settle()
 
-  expect(ran.map(argv => argv.slice(-2))).toEqual([['--token', 'focus=Kept Label']])
+  expect(ran.map(argv => argv.slice(-4))).toEqual([['--token', 'focus=Kept Label', '--clear-token', 'title']])
 })
 
 test('outside herdr, nothing is reported', async ($, on) => {

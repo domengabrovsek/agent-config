@@ -1,7 +1,11 @@
 #!/bin/bash
 # SessionStart, CwdChanged, and Stop hook: report the pane's repo, branch, and
 # worktree to herdr as $repo, $branch, $wt, and $model sidebar tokens, plus one of
-# $c0..$c13 as a color marker that the herdr config styles.
+# $c0..$c13 as a color marker that the herdr config styles. Outside a git repo,
+# $repo is the folder name.
+# It then sets $gap and $heading on the first agent of each repo in a space, and
+# $title on agents with no $focus label, so the sidebar can group agents by repo.
+# $pad lines up the agents below a heading.
 # Stop is included because a branch switch inside a session fires no event.
 # A fresh session start also sorts the agent panel by repo, because herdr
 # drops the agent view on server restart.
@@ -53,15 +57,51 @@ if [ -n "$model" ]; then
   herdr pane report-metadata "$HERDR_PANE_ID" --source "$source_id" --token "model=$model" >/dev/null 2>&1 || true
 fi
 
+# herdr has no group headings, so the first agent of each repo carries one. Any
+# agent can open or close, so each run recomputes all panes and reports changes.
+# This pane counts even before herdr detects its agent.
+# herdr indents every row of an entry but the first by two columns. An agent under
+# its own heading is on a later row, so the others get a pad two columns wider.
+# herdr trims ordinary blanks from token values, so these are a braille blank and
+# a zero-width space.
+sync_headings() {
+  local pane pad heading title args
+  local blank=$'\xe2\xa0\x80' zero_width=$'\xe2\x80\x8b'
+  herdr pane list 2>/dev/null | jq -r --arg self "$HERDR_PANE_ID" --arg wide "$blank$blank" --arg narrow "$zero_width" '
+    [.result.panes[] | select(.agent or .pane_id == $self)]
+    | reduce .[] as $p ({seen: {}, rows: []};
+        ($p.tokens // {}) as $t
+        | ([$p.workspace_id, $t.repo] | tojson) as $key
+        | (if $t.repo and (.seen[$key] | not) then $t.repo else "" end) as $heading
+        | (if $t.focus or $p.terminal_title_stripped == "Claude Code" then ""
+           else $p.terminal_title_stripped // "" end) as $title
+        | (if $heading == "" then $wide else $narrow end) as $pad
+        | .seen[$key] = true
+        | if $heading == ($t.heading // "") and $pad == $t.pad and $title == ($t.title // "") then .
+          else .rows += [[$p.pane_id, $pad, $heading, $title] | join([31] | implode)] end)
+    | .rows[]' 2>/dev/null |
+    while IFS=$'\x1f' read -r pane pad heading title; do
+      args=(--token "pad=$pad")
+      if [ -n "$heading" ]; then
+        args+=(--token "gap=$blank" --token "heading=$heading")
+      else
+        args+=(--clear-token gap --clear-token heading)
+      fi
+      if [ -n "$title" ]; then args+=(--token "title=$title"); else args+=(--clear-token title); fi
+      herdr pane report-metadata "$pane" --source "$source_id" "${args[@]}" </dev/null >/dev/null 2>&1 || true
+    done
+}
+
 colors=14
 color_args=()
 for i in $(seq 0 $((colors - 1))); do color_args+=(--clear-token "c$i"); done
 
 if ! git_dir=$(git -C "$dir" rev-parse --absolute-git-dir 2>/dev/null); then
   herdr pane report-metadata "$HERDR_PANE_ID" --source "$source_id" \
-    --clear-token repo --clear-token branch --clear-token wt >/dev/null 2>&1 || true
+    --token "repo=$(basename "$dir")" --clear-token branch --clear-token wt >/dev/null 2>&1 || true
   herdr pane report-metadata "$HERDR_PANE_ID" --source "$source_id" \
     --clear-token icon "${color_args[@]}" >/dev/null 2>&1 || true
+  sync_headings
   exit 0
 fi
 
@@ -129,4 +169,5 @@ herdr pane report-metadata "$HERDR_PANE_ID" --source "$source_id" \
   --token "repo=$repo" --token "branch=$branch" "${wt_args[@]}" >/dev/null 2>&1 || true
 herdr pane report-metadata "$HERDR_PANE_ID" --source "$source_id" \
   --clear-token icon "${color_args[@]}" >/dev/null 2>&1 || true
+sync_headings
 exit 0
