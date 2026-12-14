@@ -16,6 +16,7 @@ stub "$TEST_ROOT/bin" herdr <<EOF
 #!/bin/bash
 case "\$1 \$2" in
   "workspace get") printf '{"result":{"workspace":{"label":"%s"}}}\n' "\${FAKE_SPACE:-space-a}" ;;
+  "pane list") printf '%s\n' "\${FAKE_PANES:-}" ;;
   *)
     tokens=\$(printf '%s\n' "\$@" | grep -c -- '-token\$')
     [ "\$tokens" -le 16 ] || exit 1
@@ -143,8 +144,40 @@ for i in $(seq 4 14); do printf 'space-a filler-%s %s\n' "$i" "$((i - 1))" >>"$T
 expect "gives each new repo in a space an unused color, then wraps after 14" \
   "$(run_hook 1 "{\"cwd\":\"$TEST_ROOT/plain2\"}" | grep -o 'c[0-9]*=●')" "c0=●"
 
-expect "clears every token outside a git repo" \
+expect "names the folder and clears the git tokens outside a git repo" \
   "$(run_hook 1 "{\"cwd\":\"$TEST_ROOT/plain\"}")" \
-  "$prefix --clear-token repo --clear-token branch --clear-token wt"$'\n'"$prefix --clear-token icon"
+  "$prefix --token repo=plain --clear-token branch --clear-token wt"$'\n'"$prefix --clear-token icon"
+
+pane() {
+  printf '{"pane_id":"%s","workspace_id":"%s","agent":%s,"terminal_title_stripped":"%s","tokens":%s}' "$@"
+}
+headings() {
+  FAKE_PANES="{\"result\":{\"panes\":[$1]}}" run_hook 1 "{\"cwd\":\"$REPO\"}" | tail -n +3 |
+    sed 's/pane report-metadata //; s/ --source agent-config:pane-context//'
+}
+blank=$'\xe2\xa0\x80'
+narrow=$'\xe2\x80\x8b'
+on="--token pad=$narrow --token gap=$blank --token heading="
+off="--token pad=$blank$blank --clear-token gap --clear-token heading"
+
+expect "puts a heading on the first agent of each repo in a space" \
+  "$(headings "$(pane w1:p1 w1 '"claude"' T '{"repo":"a","focus":"F"}'),$(pane w1:p2 w1 '"claude"' T '{"repo":"a","focus":"F","heading":"a"}'),$(pane w1:p3 w1 '"claude"' T '{"repo":"b","focus":"F"}'),$(pane w2:p1 w2 '"claude"' T '{"repo":"a","focus":"F"}')")" \
+  "w1:p1 ${on}a --clear-token title
+w1:p2 $off --clear-token title
+w1:p3 ${on}b --clear-token title
+w2:p1 ${on}a --clear-token title"
+
+expect "shows the session title only on agents with no focus label" \
+  "$(headings "$(pane w1:p1 w1 '"claude"' 'Fix it' '{"repo":"a","heading":"a"}'),$(pane w1:p2 w1 '"claude"' T '{"repo":"a","focus":"F","title":"T"}'),$(pane w1:p3 w1 '"claude"' 'Claude Code' '{"repo":"a"}')")" \
+  "w1:p1 ${on}a --token title=Fix it
+w1:p2 $off --clear-token title
+w1:p3 $off --clear-token title"
+
+expect "skips panes with no agent, but counts its own pane" \
+  "$(headings "$(pane w0:p0 w0 null T '{"repo":"a"}'),$(pane w0:p1 w0 null 'Claude Code' '{"repo":"a"}')")" \
+  "w0:p1 ${on}a --clear-token title"
+
+expect "reports nothing when the headings are current" \
+  "$(headings "$(pane w1:p1 w1 '"claude"' T '{"repo":"a","focus":"F","heading":"a","pad":"'"$narrow"'"}'),$(pane w1:p2 w1 '"claude"' T '{"repo":"a","title":"T","pad":"'"$blank$blank"'"}')")" ""
 
 finish
