@@ -28,6 +28,10 @@ Find and name the current pattern before adding an abstraction, config, command,
 
 Ask before expanding scope. Never change production request handling only to satisfy a linter or bot.
 
+### Use the knowledge base
+
+For a repo under `~/dev/personal`, read `System map.md` and `repos/<repo>.md` in `~/dev/personal/knowledge-base`. Update notes your change makes wrong.
+
 ## Skills and detailed rules
 
 - Use any available skill that matches the request or workflow.
