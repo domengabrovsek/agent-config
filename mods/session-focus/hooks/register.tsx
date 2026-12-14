@@ -33,7 +33,8 @@ async function sendToHerdr($: EngineInterface): Promise<void> {
   const pane = await $.env.get('HERDR_PANE_ID')
   if (!pane) return
   const current = await read($, focus)
-  /* $title is the fallback that hooks/herdr-pane-context.sh sets while there is no label. */
+  /* $title is the fallback that hooks/herdr-pane-context.sh sets while there is no label.
+     herdr keeps one token map per pane, so this source can clear it. */
   const token =
     current.status === 'ok'
       ? ['--token', `focus=${current.summary}`, '--clear-token', 'title']
