@@ -1,6 +1,9 @@
 #!/bin/bash
 # Shared package.json lookups for the edit, PR, push and verify hooks.
 
+# shellcheck source=nvmrc-node.sh
+. "$(dirname "${BASH_SOURCE[0]}")/nvmrc-node.sh"
+
 # package_root <dir>
 # Prints the nearest directory at or above <dir> that holds a package.json,
 # stopping below /. Unlike find_up it crosses the git top level, because an

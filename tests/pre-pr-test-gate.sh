@@ -102,4 +102,24 @@ echo "== fallback without verify =="
 assert_gate "a repo without verify runs npm test" "$HUB" "$GH_CREATE $TITLE" 0 "[pre-pr-test-gate] All tests passed"
 assert_gate "an unrelated command is skipped" "$REPO" "npm test" 0
 
+echo
+echo "== node from .nvmrc =="
+# Hooks inherit the Claude Code PATH, which holds no nvm node. The stub npm
+# exists only under the fake NVM_DIR, so a pass proves the hook found it there.
+NVMRC_REPO="$TEST_ROOT/nvmrc-repo"
+mkdir -p "$NVMRC_REPO" "$TEST_ROOT/nvm/versions/node/v24.22.3/bin"
+printf '{ "name": "nvmrc", "private": true, "scripts": { "test": "exit 0" } }\n' > "$NVMRC_REPO/package.json"
+echo "v24.22.3" > "$NVMRC_REPO/.nvmrc"
+make_repo "$NVMRC_REPO"
+for tool in node npm; do
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_ROOT/nvm/versions/node/v24.22.3/bin/$tool"
+  chmod +x "$TEST_ROOT/nvm/versions/node/v24.22.3/bin/$tool"
+done
+NO_NPM_PATH=$(printf '%s' "$PATH" | tr ':' '\n' | while read -r d; do [ -x "$d/npm" ] || printf '%s:' "$d"; done)
+run_gate_no_npm() {
+  payload "$2" "$1" | (cd "$TEST_ROOT" && PATH="${NO_NPM_PATH%:}" NVM_DIR="$TEST_ROOT/nvm" CLAUDE_PROJECT_DIR="" SKIP_PR_TEST_GATE="" bash "$HOOK")
+}
+expect_exit --says "[pre-pr-test-gate] All tests passed" "npm comes from the repo .nvmrc when PATH has none" 0 \
+  run_gate_no_npm "$NVMRC_REPO" "$GH_CREATE $TITLE"
+
 finish
