@@ -21,12 +21,18 @@ mkdir -p "$HOME"
 
 # The stub writes a PNG signature plus the diagram, so a test can tell which
 # diagram was rendered. A diagram holding FAIL fails; NOTPNG writes text.
+# Like the real CLI, it rejects any flag it does not know.
 stub "$APP" draw.io <<'EOF'
 #!/bin/bash
-printf '%s\n' "HOME=$HOME" "PWD=$(pwd)" "$@" > "$(dirname "$0")/last-call"
+printf '%s\n' "HOME=$HOME" "PWD=$(pwd)" "SANDBOX_OFF=${ELECTRON_DISABLE_SANDBOX:-}" "$@" > "$(dirname "$0")/last-call"
 out=""; in=""
 while [ $# -gt 0 ]; do
-  case "$1" in --output) out="$2"; shift ;; --export|--format|png) ;; *) in="$1" ;; esac
+  case "$1" in
+    --output) out="$2"; shift ;;
+    --export|--format|png) ;;
+    -*) echo "error: too many arguments"; exit 1 ;;
+    *) in="$1" ;;
+  esac
   shift
 done
 grep -q FAIL "$in" && { echo "render error"; exit 1; }
@@ -73,8 +79,7 @@ check "draw.io runs with IP traffic blocked" grep -qF '(deny network-outbound (r
 check "draw.io cannot read or write the home folder" grep -qF "(deny file-read* file-write* (subpath \"$REAL_HOME\"))" "$APP/profile"
 check "draw.io keeps its own support folder" grep -qF "(subpath \"$REAL_HOME/Library/Application Support/draw.io\")" "$APP/profile"
 check "draw.io starts in its temp dir" grep -q "^PWD=$TMP_ROOT/drawio-export\." "$APP/last-call"
-check "Chromium's own sandbox is off inside the profile" grep -qx -- --no-sandbox "$APP/last-call"
-check "Electron skips the login keychain" grep -qx -- --use-mock-keychain "$APP/last-call"
+check "Chromium's own sandbox is off inside the profile" grep -qx -- SANDBOX_OFF=1 "$APP/last-call"
 check "the caller's PATH is ignored" [ ! -e "$DECOY/cp-ran" ]
 check "no staging file is left" [ -z "$(find "$D" -name '.drawio-export.*')" ]
 check "the temp dir is removed" [ -z "$(ls -A "$TMP_ROOT")" ]
