@@ -104,8 +104,8 @@ assert_gate "an unrelated command is skipped" "$REPO" "npm test" 0
 
 echo
 echo "== node from .nvmrc =="
-# Hooks inherit the Claude Code PATH, which holds no nvm node. The stub npm
-# exists only under the fake NVM_DIR, so a pass proves the hook found it there.
+# Hooks inherit the Claude Code PATH, which holds no nvm node. A failing npm sits
+# first on PATH, so a pass proves the hook put the fake NVM_DIR's npm ahead of it.
 NVMRC_REPO="$TEST_ROOT/nvmrc-repo"
 mkdir -p "$NVMRC_REPO" "$TEST_ROOT/nvm/versions/node/v24.22.3/bin"
 printf '{ "name": "nvmrc", "private": true, "scripts": { "test": "exit 0" } }\n' > "$NVMRC_REPO/package.json"
@@ -115,11 +115,13 @@ for tool in node npm; do
   printf '#!/bin/sh\nexit 0\n' > "$TEST_ROOT/nvm/versions/node/v24.22.3/bin/$tool"
   chmod +x "$TEST_ROOT/nvm/versions/node/v24.22.3/bin/$tool"
 done
-NO_NPM_PATH=$(printf '%s' "$PATH" | tr ':' '\n' | while read -r d; do [ -x "$d/npm" ] || printf '%s:' "$d"; done)
-run_gate_no_npm() {
-  payload "$2" "$1" | (cd "$TEST_ROOT" && PATH="${NO_NPM_PATH%:}" NVM_DIR="$TEST_ROOT/nvm" CLAUDE_PROJECT_DIR="" SKIP_PR_TEST_GATE="" bash "$HOOK")
+mkdir -p "$TEST_ROOT/wrong-npm"
+printf '#!/bin/sh\necho "wrong npm" >&2\nexit 1\n' > "$TEST_ROOT/wrong-npm/npm"
+chmod +x "$TEST_ROOT/wrong-npm/npm"
+run_gate_wrong_npm() {
+  payload "$2" "$1" | (cd "$TEST_ROOT" && PATH="$TEST_ROOT/wrong-npm:$PATH" NVM_DIR="$TEST_ROOT/nvm" CLAUDE_PROJECT_DIR="" SKIP_PR_TEST_GATE="" bash "$HOOK")
 }
-expect_exit --says "[pre-pr-test-gate] All tests passed" "npm comes from the repo .nvmrc when PATH has none" 0 \
-  run_gate_no_npm "$NVMRC_REPO" "$GH_CREATE $TITLE"
+expect_exit --says "[pre-pr-test-gate] All tests passed" "npm comes from the repo .nvmrc, ahead of PATH" 0 \
+  run_gate_wrong_npm "$NVMRC_REPO" "$GH_CREATE $TITLE"
 
 finish
