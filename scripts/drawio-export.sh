@@ -101,15 +101,19 @@ PROFILE="(version 1)
   (subpath \"$L/HTTPStorages/com.jgraph.drawio.desktop\")
   (subpath \"$L/Logs/draw.io\"))
 (allow file-read* (subpath \"$L/Fonts\"))"
+# draw.io's CLI counts every flag it does not know as an extra input file and
+# exits with "too many arguments", so no bare Chromium switch can be passed.
 # Chromium cannot start its own sandbox inside this profile, so
-# ELECTRON_DISABLE_SANDBOX hands confinement to the profile. It is an
-# environment variable, not --no-sandbox, because draw.io's CLI counts every
-# unknown flag as an extra input file and exits with "too many arguments".
-# A watchdog stops a hung export after LIMIT seconds.
+# ELECTRON_DISABLE_SANDBOX hands confinement to the profile. Chromium reads
+# --use-mock-keychain anywhere in argv, so it rides as the value of --quality,
+# a JPEG-only option a PNG export ignores. It keeps Electron from asking for
+# the login keychain over Mach IPC, which the profile cannot block, so no
+# dialog hangs the export. A watchdog stops a hung export after LIMIT seconds.
 # draw.io starts in the temp dir, because the profile denies reading the
 # caller's directory under HOME and Electron fails without a readable cwd.
 (cd -- "$TMP" && ELECTRON_DISABLE_SANDBOX=1 exec "$SANDBOX_EXEC" -p "$PROFILE" "$DRAWIO" \
-  --export --format png --output "$TMP/out.png" "$TMP/in.drawio") >"$TMP/log" 2>&1 &
+  --export --format png --quality --use-mock-keychain \
+  --output "$TMP/out.png" "$TMP/in.drawio") >"$TMP/log" 2>&1 &
 PID=$!
 # The watchdog stops its own sleep on TERM, so a finished export leaves none.
 (

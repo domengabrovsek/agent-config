@@ -29,6 +29,7 @@ out=""; in=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --output) out="$2"; shift ;;
+    --quality) shift ;;
     --export|--format|png) ;;
     -*) echo "error: too many arguments"; exit 1 ;;
     *) in="$1" ;;
@@ -80,6 +81,7 @@ check "draw.io cannot read or write the home folder" grep -qF "(deny file-read* 
 check "draw.io keeps its own support folder" grep -qF "(subpath \"$REAL_HOME/Library/Application Support/draw.io\")" "$APP/profile"
 check "draw.io starts in its temp dir" grep -q "^PWD=$TMP_ROOT/drawio-export\." "$APP/last-call"
 check "Chromium's own sandbox is off inside the profile" grep -qx -- SANDBOX_OFF=1 "$APP/last-call"
+check "Electron skips the login keychain" grep -qx -- --use-mock-keychain "$APP/last-call"
 check "the caller's PATH is ignored" [ ! -e "$DECOY/cp-ran" ]
 check "no staging file is left" [ -z "$(find "$D" -name '.drawio-export.*')" ]
 check "the temp dir is removed" [ -z "$(ls -A "$TMP_ROOT")" ]
