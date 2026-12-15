@@ -24,6 +24,7 @@ esac
 
 PROJECT_ROOT=$(package_root "$(dirname "$FILE")") || exit 0
 cd "$PROJECT_ROOT" || exit 0
+_agent_nvmrc_node
 
 # hooks/post-edit-typecheck.sh runs `biome check --write` on the same file.
 # Both hooks run at once, so formatting here too would race its write. A

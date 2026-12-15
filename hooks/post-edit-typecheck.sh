@@ -35,6 +35,7 @@ case "$FILE" in
 esac
 PROJECT_ROOT=$(package_root "$(dirname "$FILE")") || exit 0
 cd "$PROJECT_ROOT" || exit 0
+_agent_nvmrc_node
 
 # A workspace package inherits the Biome config at the monorepo root, and npm
 # and yarn workspaces install the biome binary there too.

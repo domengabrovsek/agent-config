@@ -178,6 +178,7 @@ done
 [ -z "$PROJECT_ROOT" ] && exit 0
 
 cd "$PROJECT_ROOT" || exit 0
+_agent_nvmrc_node
 
 # A repo with its own pre-push hook runs its own full gate on this push, so
 # running ours as well repeats every check. `--no-verify` skips the repo hook,

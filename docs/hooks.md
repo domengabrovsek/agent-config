@@ -145,6 +145,7 @@ A bypass is a deliberate human override, not a tool for the agent. A pull reques
 | `pr-body.sh` | The prose, body, test, and reply gates | Extracts the PR body from a `gh pr` command, and the `body=` field of a `gh api` call |
 | `find-up.sh` | `auto-format.sh`, `post-edit-typecheck.sh`, `post-verify-stamp.sh` | Finds the nearest config, `package.json`, or tool binary above a path, for monorepo workspaces |
 | `package-json.sh` | The per-edit hooks, the push, PR test, and verify stamp hooks | Finds the nearest `package.json` and checks for a declared script |
+| `nvmrc-node.sh` | `agent-shell.sh`, and through `package-json.sh` the format, typecheck, push, and PR test hooks | Puts the node named by the nearest `.nvmrc` first on `PATH`. Hooks inherit the Claude Code process `PATH`, which holds no nvm node, so each hook that runs npm calls it after its `cd` |
 | `commit-msg.sh` | The commit message and prose gates | Extracts the message from a `git commit` command and spots a reused one |
 | `attribution.sh` | The commit message and PR body gates | Finds the AI attribution `rules/git-conventions.md` bans |
 | `context.sh` | The verify stamp, PR watch, and PR state hooks | Prints the JSON that adds text to the model's context |

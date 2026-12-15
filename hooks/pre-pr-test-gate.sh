@@ -65,6 +65,7 @@ fi
 # No package.json - skip (not a JS/TS project)
 PROJECT_ROOT=$(package_root "$DIR") || exit 0
 cd "$PROJECT_ROOT" || exit 0
+_agent_nvmrc_node
 
 if has_script verify; then
   [ "$ACTION" = create ] && [ -n "$DRAFT" ] && exit 0
