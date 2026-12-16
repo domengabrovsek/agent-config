@@ -133,4 +133,66 @@ assert_gate "the prose gate checks a call chained before a help call" "$PROSE" \
   "$GH_CREATE --body \"A pivotal change.\" && gh ""pr edit 12 --help" 2
 assert_gate "an unrelated command is skipped by the prose gate" "$PROSE" "npm test" 0
 
+echo
+echo "== python starts per PR command =="
+
+# One gh pr create must cost one python start per parse, not one per field.
+# The shim counts every python3 call the body gate and the test gate make.
+PYBIN="$TEST_DIR/pybin"
+PYCALLS="$TEST_DIR/pycalls"
+mkdir -p "$PYBIN"
+# Resolve the interpreter through pyenv when it is there: a wrapper that execs
+# the shim by name would find itself again on PATH.
+REAL_PY=$(pyenv which python3 2>/dev/null || command -v python3)
+printf '#!/bin/bash\necho x >> "%s"\nexec "%s" "$@"\n' \
+  "$PYCALLS" "$REAL_PY" > "$PYBIN/python3"
+chmod +x "$PYBIN/python3"
+: > "$PYCALLS"
+for HOOK in "$BODY" "$PROJECT_DIR/hooks/pre-pr-test-gate.sh"; do
+  payload "$GH_CREATE --title \"fix(hooks): a subject\" --body \"Adds one check.\"" \
+    | PATH="$PYBIN:$PATH" bash "$HOOK" >/dev/null 2>&1
+done
+PYSTARTS=$(wc -l < "$PYCALLS" | tr -d ' ')
+check "one PR command starts python at most 4 times across the gate chain" \
+  test "$PYSTARTS" -le 4
+
+echo
+echo "== a control byte in the body =="
+
+# Fields travel as NUL-terminated records, so a byte in the body cannot shift
+# them. Before that, a unit separator pushed the rest of the body out of reach.
+US=$(printf '\037')
+assert_gate "a separator byte still reaches the footer check" "$BODY" \
+  "$GH_CREATE --title \"t\" --body \"x${US}y${US}Generated with Claude Code\"" 2
+assert_gate "a separator byte still reaches the prose gate" "$PROSE" \
+  "$GH_CREATE --title \"t\" --body \"x${US}y${US}A pivotal change.\"" 2
+
+# The api body flag names a file the reply gate reads, so a create must not
+# open it. A fifo blocks forever if it does; the cap turns that into a failed
+# test instead of a hung suite. The payload goes in a file because a background
+# command reads its stdin from /dev/null, which would hide the block.
+FIFO="$TEST_DIR/body.fifo"
+mkfifo "$FIFO"
+PAYLOAD_FILE="$TEST_DIR/fifo-payload.json"
+payload "$GH_CREATE --title \"t\" --body \"Adds one check.\" -F body=@$FIFO" > "$PAYLOAD_FILE"
+run_capped() {
+  local secs="$1"
+  shift
+  "$@" &
+  local pid=$! watchdog
+  ( sleep "$secs"; kill "$pid" 2>/dev/null ) &
+  watchdog=$!
+  wait "$pid"
+  local st=$?
+  kill "$watchdog" 2>/dev/null
+  wait "$watchdog" 2>/dev/null
+  return "$st"
+}
+run_capped 10 bash -c 'exec bash "$0" < "$1"' "$BODY" "$PAYLOAD_FILE" >/dev/null 2>&1
+STATUS=$?
+if [ "$STATUS" -eq 0 ]; then pass "an api body fifo never blocks the body gate"; else
+  echo "    want exit 0, got $STATUS" >&2
+  fail "an api body fifo never blocks the body gate"
+fi
+
 finish
