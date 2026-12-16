@@ -23,12 +23,25 @@ OUT=""
 STATUS=0
 diagnose() { echo "    exit $STATUS, output: $OUT"; }
 
+# Count python starts for the whole run. The corpus pass must read every file in
+# one interpreter start, not one per file.
+PYBIN="$TEST_DIR/pybin"
+PYCALLS="$TEST_DIR/pycalls"
+mkdir -p "$PYBIN"
+# Resolve the interpreter through pyenv when it is there: a wrapper that execs
+# the shim by name finds itself again on PATH.
+REAL_PY=$(pyenv which python3 2>/dev/null || command -v python3)
+printf '#!/bin/bash\necho x >> "%s"\nexec "%s" "$@"\n' \
+  "$PYCALLS" "$REAL_PY" > "$PYBIN/python3"
+chmod +x "$PYBIN/python3"
+: > "$PYCALLS"
+PATH="$PYBIN:$PATH"
+
 # run_commit <text>: prints the exit status of the gate on that commit message.
+# jq builds the payload, so the suite's only python starts are the gate's own.
 run_commit() {
-  printf '%s' "$1" | python3 -c '
-import json, sys
-print(json.dumps({"tool_input": {"command": "git commit -m " + json.dumps(sys.stdin.read())}}))
-' | "$GATE" commit >/dev/null 2>&1
+  jq -nc --arg m "$1" '{tool_input: {command: ("git commit -m " + ($m | tojson))}}' \
+    | "$GATE" commit >/dev/null 2>&1
   echo $?
 }
 
@@ -169,20 +182,49 @@ list_corpus() {
 
 echo
 echo "== corpus =="
-CORPUS_FAILED=0
-while IFS= read -r f; do
-  out=$("$GATE" corpus "$f" 2>&1)
-  if [ $? -eq 2 ]; then
-    echo "$out" | grep "line " | sed 's/^/      /' >&2
-    fail "corpus: $f"
-    CORPUS_FAILED=$((CORPUS_FAILED + 1))
-  fi
-done < <(list_corpus)
-
-if [ "$CORPUS_FAILED" -eq 0 ]; then
-  pass "every tracked markdown file passes the block tier"
-else
+CORPUS=()
+while IFS= read -r f; do CORPUS+=("$f"); done < <(list_corpus)
+CORPUS_OUT=$("$GATE" corpus "${CORPUS[@]}" 2>&1)
+CORPUS_STATUS=$?
+if [ "$CORPUS_STATUS" -ne 0 ]; then
+  printf '%s\n' "$CORPUS_OUT" | sed 's/^/      /' >&2
+  for f in "${CORPUS[@]}"; do
+    printf '%s\n' "$CORPUS_OUT" | grep -qF "[prose-gate] $f" && fail "corpus: $f"
+  done
+  [ "$CORPUS_STATUS" -eq 2 ] || fail "corpus pass exited $CORPUS_STATUS"
   echo "  Reword them, or move the pattern to the advisory tier in prose-gate.sh." >&2
+else
+  pass "every tracked markdown file passes the block tier"
 fi
+
+echo
+echo "== corpus batching =="
+BLOCKED_FILE="$TEST_DIR/corpus-blocked.md"
+CLEAN_FILE="$TEST_DIR/corpus-clean.md"
+printf 'This showcases the new flow.\n' > "$BLOCKED_FILE"
+printf 'Plain words about the loader.\n' > "$CLEAN_FILE"
+
+OUT=$("$GATE" corpus "$CLEAN_FILE" "$BLOCKED_FILE" 2>&1)
+STATUS=$?
+check "one call over several files blocks when any file blocks" exited 2
+check "the batch report names the blocked file" says "$BLOCKED_FILE"
+check "the batch report stays silent about the clean file" omits "$CLEAN_FILE"
+
+OUT=$("$GATE" corpus "$CLEAN_FILE" 2>&1)
+STATUS=$?
+check "one call over a clean file passes" exited 0
+
+# One file with an invalid byte must not stop the check for the rest of the
+# batch, and a broken check must block rather than report a clean pass.
+BINARY_FILE="$TEST_DIR/corpus-binary.md"
+printf '\377\376 binary bytes\nThis showcases the flow.\n' > "$BINARY_FILE"
+OUT=$("$GATE" corpus "$BINARY_FILE" "$BLOCKED_FILE" 2>&1)
+STATUS=$?
+check "an undecodable file does not hide a blocked file in the batch" exited 2
+check "the batch report still names the blocked file" says "$BLOCKED_FILE"
+check "the batch report names the undecodable file" says "$BINARY_FILE"
+
+PYSTARTS=$(wc -l < "$PYCALLS" | tr -d ' ')
+check "the suite starts python at most 230 times" test "$PYSTARTS" -le 230
 
 finish

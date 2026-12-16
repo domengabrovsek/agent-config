@@ -41,8 +41,9 @@ hook_bypass SKIP_PR_BODY_GATE && exit 0
 # counts: a state path in a command chained to it never reaches the PR. A
 # body the gate cannot read, or a call that expands a variable, may be built
 # by those other commands, so then the whole command counts.
-BODY=$(extract_pr_body "$COMMAND")
-SCOPE=$(pr_command_segment "$COMMAND")
+pr_fields "$COMMAND"
+BODY=$PR_BODY
+SCOPE=$PR_SCOPE
 if { [ -z "$BODY" ] && printf '%s\n' "$SCOPE" \
     | grep -qE '(^|[[:space:]])(-b|--body|-F|--body-file)([= ]|$)'; } \
   || printf '%s' "$SCOPE" | sed 's/\$(cat <<//g' | grep -q '[$`]'; then
@@ -57,7 +58,7 @@ while IFS= read -r f; do
   if [ $(( ${#COMMAND} - ${#in_cmd} )) -gt $(( ${#SCOPE} - ${#in_scope} )) ]; then
     SCOPE=$COMMAND
   fi
-done <<< "$(pr_body_files "$COMMAND")"
+done <<< "$PR_FILES"
 HAYSTACK=$(printf '%s\n%s' "$SCOPE" "$BODY")
 
 PROBLEMS=()
