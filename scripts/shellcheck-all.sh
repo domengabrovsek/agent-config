@@ -33,8 +33,10 @@ while IFS= read -r f; do
   case "$f" in
     *.sh) FILES+=("$f"); continue ;;
   esac
-  # No extension: fall back to the shebang.
-  if grep -qE '^#!.*(/|env +)(ba)?sh\b' <<< "$(head -1 "$f")"; then
+  # No extension: fall back to the shebang. The line is captured first so
+  # `pipefail` cannot turn grep's early exit into a skipped file.
+  first_line=$(head -1 "$f")
+  if grep -qE '^#!.*(/|env +)(ba)?sh\b' <<<"$first_line"; then
     FILES+=("$f")
   fi
 done < <(git ls-files)
