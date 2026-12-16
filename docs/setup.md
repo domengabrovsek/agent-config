@@ -210,6 +210,7 @@ The bootstrap does not install or upgrade Pi. It does not manage credentials, pr
 | `hook-bridge` | Runs the registry hooks on Pi's `bash`, `edit`, and `write` calls, session start, and session end through `hooks/lib/dispatch.sh` |
 | `drift-check` | Runs `setup-hosts.sh --check` at session start and warns on drift |
 | `statusline` | Replaces the footer with folder, branch, tokens, cost, context, usage windows, and model |
+| `session-title` | Generates a short session display name from the first prompt |
 | `herdr-agent-state` | Reports session state to herdr when `HERDR_ENV=1` and herdr sets its socket path and pane ID |
 
 **`permission-gate`** turns `Read` rules into `path_read` surfaces, `Edit` and `Write` rules into `path_write`, and passes `Bash` and MCP rules through. The pinned [`@gotgenes/pi-permission-system`](https://pi.dev/packages/@gotgenes/pi-permission-system) package enforces the result. The extension writes `pi/extensions/pi-permission-system/config.json`. When it cannot refresh that file, it shows an error at session start and the package keeps the last generated policy. Separately, `hooks/deny-gate.sh` runs on Pi through `hook-bridge` and blocks shell commands that name a denied path. It also applies the `Bash` rules, after normalizing each command, because the package matches them literally.
