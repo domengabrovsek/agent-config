@@ -19,6 +19,19 @@ PROJECT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 harness_init pre-push-gate
 STUB_LOG="$TEST_ROOT/stub.log"
 
+# A case that escapes the stub PATH reaches the registry. Wrap every real
+# package manager on PATH so such a call is logged and counted at the end.
+REAL_PM_LOG="$TEST_ROOT/real-pm.log"
+: > "$REAL_PM_LOG"
+mkdir -p "$TEST_ROOT/realshim"
+for PM in npm pnpm yarn; do
+  REAL_PM=$(command -v "$PM" 2>/dev/null) || continue
+  printf '#!/bin/bash\necho "%s $*" >> "%s"\nexec "%s" "$@"\n' \
+    "$PM" "$REAL_PM_LOG" "$REAL_PM" > "$TEST_ROOT/realshim/$PM"
+  chmod +x "$TEST_ROOT/realshim/$PM"
+done
+PATH="$TEST_ROOT/realshim:$PATH"
+
 diagnose() {
   echo "    exit ${STATUS:-}, got: ${OUT:-}"
   [ -f "$STUB_LOG" ] && echo "    calls: $(paste -sd ';' - < "$STUB_LOG")"
@@ -49,25 +62,57 @@ run_gate() {
   STATUS=$?
 }
 
+# pmbin holds minimal package managers for the cases that do not test manager
+# selection. `run` executes the package.json script through sh, so a case can
+# still assert the script's side effect.
+PMBIN="$TEST_ROOT/pmbin"
+mkdir -p "$PMBIN"
+cat > "$PMBIN/pm-stub" <<'STUB'
+#!/bin/bash
+case " $* " in
+  *" --version "*) echo 1.0.0; exit 0 ;;
+esac
+args=("$@")
+while [ "${#args[@]}" -gt 0 ] && [ "${args[0]}" = "--silent" ]; do
+  args=("${args[@]:1}")
+done
+if [ "${args[0]:-}" = "run" ] || [ "${args[0]:-}" = "run-script" ]; then
+  script=$(jq -r --arg s "${args[1]:-}" '.scripts[$s] // empty' package.json 2>/dev/null)
+  [ -n "$script" ] || exit 0
+  sh -c "$script"
+  exit $?
+fi
+exit 0
+STUB
+chmod +x "$PMBIN/pm-stub"
+ln -sf pm-stub "$PMBIN/npm"
+ln -sf pm-stub "$PMBIN/pnpm"
+ln -sf pm-stub "$PMBIN/yarn"
+
+# run_stub_gate <dir> [command]: run_gate under the stub managers.
+run_stub_gate() {
+  PATH="$PMBIN:$PATH" run_gate "$@"
+}
+
 FRESH="$TEST_ROOT/fresh"
 make_project "$FRESH"
-run_gate "$FRESH"
+run_stub_gate "$FRESH"
 check "a checkout without .env builds with the template" \
   omits "build (env from .env.example) FAILED" says "build (env from .env.example)..."
 
 LOCAL="$TEST_ROOT/local"
 make_project "$LOCAL"
 printf 'GATE_PROBE=local\n' > "$LOCAL/.env"
-run_gate "$LOCAL"
+run_stub_gate "$LOCAL"
 check "a checkout with .env does not load the template" omits ".env.example" says "build FAILED"
 
 HOOKED="$TEST_ROOT/hooked"
 make_project "$HOOKED"
 printf '#!/bin/sh\nexit 0\n' | stub "$HOOKED/.git/hooks" pre-push
-run_gate "$HOOKED"
+run_stub_gate "$HOOKED"
 check "a repo with its own pre-push hook is not gated twice" says "has its own pre-push hook"
 
-run_gate "$HOOKED" "git push --no-verify origin feature/x"
+run_stub_gate "$HOOKED" "git push --no-verify origin feature/x"
 check "--no-verify keeps the gate in force" \
   omits "has its own pre-push hook" says "build (env from .env.example)..."
 
@@ -75,13 +120,13 @@ HUSKY="$TEST_ROOT/husky"
 make_project "$HUSKY"
 printf '#!/bin/sh\nexit 0\n' | stub "$HUSKY/.husky/_" pre-push
 git -C "$HUSKY" config core.hooksPath .husky/_
-run_gate "$HUSKY"
+run_stub_gate "$HUSKY"
 check "a husky hooksPath hook counts as the repo's own gate" says "has its own pre-push hook"
 
 NOHOOKS="$TEST_ROOT/nohooks"
 make_project "$NOHOOKS"
 git -C "$NOHOOKS" config core.hooksPath .husky/_
-run_gate "$NOHOOKS"
+run_stub_gate "$NOHOOKS"
 check "a missing hooksPath directory blocks the push" says "Run 'npm ci'" exited 2
 
 # A linked worktree gets the main worktree's husky directory, because the
@@ -92,7 +137,7 @@ git -C "$HUSKY" add -A >/dev/null 2>&1
 git -C "$HUSKY" -c user.name=t -c user.email=t@t commit -qm init >/dev/null 2>&1
 git -C "$HUSKY" worktree add -q -b feature/linked "$LINKED" >/dev/null 2>&1
 mkdir -p "$LINKED/node_modules"
-run_gate "$LINKED"
+run_stub_gate "$LINKED"
 check "a linked worktree copies the main worktree's hooksPath directory" \
   omits "Run 'npm ci'" says "has its own pre-push hook"
 if [ -x "$LINKED/.husky/_/pre-push" ]; then
@@ -108,7 +153,7 @@ ESCAPE="$HUSKY/wt/escape"
 git -C "$HUSKY" worktree add -q -b feature/escape "$ESCAPE" >/dev/null 2>&1
 mkdir -p "$ESCAPE/node_modules" "$TEST_ROOT/outside"
 git -C "$ESCAPE" config core.hooksPath ../outside
-run_gate "$ESCAPE"
+run_stub_gate "$ESCAPE"
 check "a hooksPath other than .husky/_ is not copied" says "Run 'npm ci'" exited 2
 [ -e "$HUSKY/wt/outside" ] && fail "nothing is copied for another hooksPath"
 git -C "$ESCAPE" config core.hooksPath .husky/_
@@ -117,7 +162,7 @@ git -C "$ESCAPE" config core.hooksPath .husky/_
 GLOBALHOOKS="$TEST_ROOT/globalhooks"
 make_project "$GLOBALHOOKS"
 printf '[core]\n\thooksPath = ~/.githooks-missing\n' > "$TEST_ROOT/global.gitconfig"
-GIT_CONFIG_GLOBAL="$TEST_ROOT/global.gitconfig" run_gate "$GLOBALHOOKS"
+GIT_CONFIG_GLOBAL="$TEST_ROOT/global.gitconfig" run_stub_gate "$GLOBALHOOKS"
 check "a global ~ hooksPath does not block the push" omits "Run 'npm ci'"
 
 # verify:fast fails unless it runs, so a pass proves it ran and nothing else did.
@@ -133,14 +178,14 @@ cat > "$FAST/package.json" <<'JSON'
   }
 }
 JSON
-run_gate "$FAST"
+run_stub_gate "$FAST"
 check "a repo declaring verify:fast runs only that" \
   exited 0 omits "[pre-push-gate] test" test -f "$FAST/ran-fast"
 
 cat > "$FAST/package.json" <<'JSON'
 { "name": "probe", "private": true, "scripts": { "verify:fast": "node -e \"process.exit(3)\"" } }
 JSON
-run_gate "$FAST"
+run_stub_gate "$FAST"
 check "a failing verify:fast blocks the push" says "verify:fast FAILED" exited 2
 
 # A stub bun records its arguments, so a pass proves the audit ran through Bun.
@@ -148,14 +193,18 @@ BUNREPO="$TEST_ROOT/bunrepo"
 make_project "$BUNREPO"
 touch "$BUNREPO/bun.lock"
 printf '#!/bin/sh\necho "$@" > "%s/bun-args"\n' "$BUNREPO" | stub "$TEST_ROOT/stubbin" bun
-PATH="$TEST_ROOT/stubbin:$PATH" run_gate "$BUNREPO"
+PATH="$PMBIN:$TEST_ROOT/stubbin:$PATH" run_gate "$BUNREPO"
 check "a Bun repo audits with bun audit" \
   exited 0 [ "$(cat "$BUNREPO/bun-args" 2>/dev/null)" = "audit --audit-level=critical" ]
 
 # A PATH holding only the tools the gate needs leaves bun out.
 mkdir -p "$TEST_ROOT/nobun"
 for tool in bash sh env cat dirname ls grep tail jq git node npm python3; do
-  ln -s "$(command -v "$tool")" "$TEST_ROOT/nobun/$tool"
+  if [ "$tool" = npm ]; then
+    ln -s "$PMBIN/pm-stub" "$TEST_ROOT/nobun/$tool"
+  else
+    ln -s "$(command -v "$tool")" "$TEST_ROOT/nobun/$tool"
+  fi
 done
 PATH="$TEST_ROOT/nobun" run_gate "$BUNREPO"
 check "a Bun repo without bun skips the audit" says "audit skipped: bun is not installed" exited 0
@@ -176,7 +225,7 @@ git -C "$MERGEDREPO" checkout -q -b feature/x
 
 # gate_as <pr-state> <command>: runs the gate in MERGEDREPO with gh reporting <pr-state>.
 gate_as() {
-  STUB_PR_STATE="$1" PATH="$TEST_ROOT/ghbin:$PATH" run_gate "$MERGEDREPO" "$2"
+  STUB_PR_STATE="$1" PATH="$PMBIN:$TEST_ROOT/ghbin:$PATH" run_gate "$MERGEDREPO" "$2"
 }
 MERGED="MERGED https://github.com/o/r/pull/7"
 
@@ -228,7 +277,7 @@ echo "== package manager =="
 # stub answers --version with STUB_VERSION and an audit with STUB_AUDIT_EXIT.
 BIN="$TEST_ROOT/bin"
 mkdir -p "$BIN"
-for TOOL in bash cat dirname git grep head jq ls node python3 sed tail; do
+for TOOL in bash cat dirname git grep head jq ls node python3 sed tail mktemp tar rm; do
   TOOL_PATH=$(command -v "$TOOL") || { echo "Missing required tool: $TOOL" >&2; exit 1; }
   ln -s "$TOOL_PATH" "$BIN/$TOOL"
 done
@@ -384,7 +433,7 @@ git -C "$MAIN" worktree add -q -b feature/lane "$LANE"
 run_lane() {
   rm -f "$MAIN/ran-here" "$LANE/ran-here"
   OUT=$(payload "$2" "$1" | (cd "$TEST_ROOT" && CLAUDE_PROJECT_DIR="$MAIN" SKIP_PUSH_GATE="" \
-    bash "$PROJECT_DIR/hooks/pre-push-gate.sh" 2>&1))
+    PATH="$PMBIN:$PATH" bash "$PROJECT_DIR/hooks/pre-push-gate.sh" 2>&1))
   STATUS=$?
 }
 run_lane "$MAIN" "git -C \"$LANE\" push origin feature/lane"
@@ -419,5 +468,164 @@ check "Yarn Berry audits every workspace and transitive dep" \
 
 STUB_VERSION=4.5.0 STUB_AUDIT_EXIT=1 run_pm_gate "$REPO"
 check "a failing Yarn Berry audit blocks" exited 2
+
+echo ""
+echo "== dependency audit =="
+
+# These cases need commits and a merge-base, so each repo gets a bare origin,
+# a base commit on main, and a feature branch. The stub audit fails only
+# where the tree carries an audit-fail marker, so a tree's audit result
+# follows its committed content.
+make_audit_stub() {
+  cat > "$BIN/npm" <<'STUB'
+#!/bin/bash
+echo "npm $*" >> "$STUB_LOG"
+case " $* " in
+  *" --version "*) echo "1.0.0" ;;
+  *" audit "*)
+    [ -f audit-fail ] && exit 1
+    [ -f audit-loud ] && { echo "3 vulnerabilities (1 critical) found"; exit 1; }
+    ;;
+esac
+exit 0
+STUB
+  chmod +x "$BIN/npm"
+}
+make_audit_stub
+
+seed_audit_repo() {
+  local dir="$1"
+  mkdir -p "$dir/node_modules"
+  git -C "$dir" init -q -b main
+  git -C "$dir" config user.email t@t
+  git -C "$dir" config user.name t
+  git -C "$dir" config commit.gpgsign false
+  printf '%s\n' '{"scripts":{"build":"x"}}' > "$dir/package.json"
+  : > "$dir/package-lock.json"
+  git -C "$dir" add -A
+  git -C "$dir" commit -qm base
+  git -C "$dir" init -q --bare "$dir-origin.git"
+  git -C "$dir" remote add origin "$dir-origin.git"
+  echo "$dir"
+}
+
+push_base_and_branch() {
+  git -C "$1" push -q origin main
+  git -C "$1" checkout -qb feature/x
+}
+
+never_ran_audit() { ! grep -q -- '^npm audit' "$STUB_LOG"; }
+audit_runs() { [ "$(grep -c -- '^npm audit' "$STUB_LOG")" = "$1" ]; }
+tmp_audit_dirs() { ls -d "${TMPDIR:-/tmp}"/pre-push-audit.* 2>/dev/null | wc -l | tr -d ' '; }
+
+REPO=$(seed_audit_repo "$TEST_ROOT/audit-unchanged")
+push_base_and_branch "$REPO"
+echo x > "$REPO/src.ts"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm "feat: src only"
+run_pm_gate "$REPO"
+check "an unchanged dependency set skips the audit" exited 0
+check "the skip says so" says "audit skipped: no dependency file changed"
+check "no audit ran" never_ran_audit
+
+REPO=$(seed_audit_repo "$TEST_ROOT/audit-inherited")
+: > "$REPO/audit-loud"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm "chore: marker on main"
+push_base_and_branch "$REPO"
+echo x >> "$REPO/package-lock.json"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm "chore: bump dep"
+BEFORE_TMP=$(tmp_audit_dirs)
+run_pm_gate "$REPO"
+check "an inherited critical passes the gate" exited 0
+check "the inherited notice names the merge-base" says "inherited, not new"
+check "both the branch and the merge-base were audited" audit_runs 2
+check "no extraction temp dirs leaked" test "$(tmp_audit_dirs)" = "$BEFORE_TMP"
+
+REPO=$(seed_audit_repo "$TEST_ROOT/audit-new-finding")
+push_base_and_branch "$REPO"
+: > "$REPO/audit-loud"
+echo x >> "$REPO/package-lock.json"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm "chore: bump dep, add marker"
+BEFORE_TMP=$(tmp_audit_dirs)
+run_pm_gate "$REPO"
+check "a critical the merge-base lacks blocks" exited 2
+check "the block names the new finding" says "the merge-base does not carry"
+check "both the branch and the merge-base were audited" audit_runs 2
+check "a blocking run leaks no extraction temp dirs" test "$(tmp_audit_dirs)" = "$BEFORE_TMP"
+
+REPO=$(seed_audit_repo "$TEST_ROOT/audit-new-lockfile")
+rm "$REPO/package-lock.json"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm "chore: drop lockfile"
+push_base_and_branch "$REPO"
+: > "$REPO/package-lock.json"
+: > "$REPO/audit-loud"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm "chore: add lockfile"
+run_pm_gate "$REPO"
+check "a newly introduced lockfile has no baseline" exited 2
+check "the block names the missing lockfile" says "merge-base lacks the npm lockfile"
+check "only the branch was audited" audit_runs 1
+
+REPO=$(seed_audit_repo "$TEST_ROOT/audit-nested-manifest")
+push_base_and_branch "$REPO"
+mkdir -p "$REPO/packages/foo"
+printf '%s\n' '{"name":"foo"}' > "$REPO/packages/foo/package.json"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm "feat: workspace manifest"
+run_pm_gate "$REPO"
+check "a nested workspace manifest triggers the audit" exited 0
+check "the audit ran once" audit_runs 1
+
+REPO=$(seed_audit_repo "$TEST_ROOT/audit-branch-inconclusive")
+push_base_and_branch "$REPO"
+: > "$REPO/audit-fail"
+echo x >> "$REPO/package-lock.json"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm "chore: silent audit failure"
+run_pm_gate "$REPO"
+check "a failed audit without a findings report blocks" exited 2
+check "the block says the comparison cannot run" says "without a findings report"
+check "the merge-base was never audited" audit_runs 1
+
+REPO=$(seed_audit_repo "$TEST_ROOT/audit-base-inconclusive")
+: > "$REPO/audit-fail"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm "chore: silent failure on main"
+push_base_and_branch "$REPO"
+rm "$REPO/audit-fail"
+: > "$REPO/audit-loud"
+echo x >> "$REPO/package-lock.json"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm "chore: loud failure, dep change"
+run_pm_gate "$REPO"
+check "a baseline without a findings report blocks" exited 2
+check "the block says the comparison is inconclusive" says "inconclusive"
+check "both trees were audited" audit_runs 2
+
+REPO=$(seed_audit_repo "$TEST_ROOT/audit-no-base")
+push_base_and_branch "$REPO"
+: > "$REPO/audit-loud"
+echo x >> "$REPO/package-lock.json"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm "chore: dep change"
+rm -rf "$REPO-origin.git"
+git -C "$REPO" remote remove origin
+run_pm_gate "$REPO"
+check "no merge base falls back to a plain block" exited 2
+check "the block names the missing merge-base" says "no merge-base is available"
+check "only the branch was audited" audit_runs 1
+
+REPO=$(seed_audit_repo "$TEST_ROOT/audit-extraction-fails")
+push_base_and_branch "$REPO"
+: > "$REPO/audit-loud"
+echo x >> "$REPO/package-lock.json"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm "chore: dep change"
+rm "$BIN/tar"
+run_pm_gate "$REPO"
+check "a failed extraction blocks the push" exited 2
+check "the block names the extraction failure" says "could not be extracted"
+check "no audit ran" never_ran_audit
+ln -s "$(command -v tar)" "$BIN/tar"
+
+if [ -s "$REAL_PM_LOG" ]; then
+  echo "    real package manager calls:" >&2
+  sort "$REAL_PM_LOG" | uniq -c >&2
+  fail "no real package manager ran"
+else
+  pass "no real package manager ran"
+fi
 
 finish

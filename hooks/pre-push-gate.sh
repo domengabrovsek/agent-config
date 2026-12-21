@@ -53,6 +53,81 @@ install_cmd() {
   esac
 }
 
+# audit_base: print the merge-base this push builds on, or nothing. The
+# remote's default comes first - origin/HEAD, then the usual default
+# branches - because the rule being enforced is "already failing on main",
+# and a branch's @{upstream} is agent-writable and can point anywhere, so it
+# is only a last resort for a repo with a non-standard default and no
+# origin/HEAD. No base means the pushed dependency diff is unknowable, so
+# the audit runs unconditionally.
+audit_base() {
+  local base mb
+  for base in "$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)" \
+              origin/main origin/master \
+              "$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null)"; do
+    [ -n "$base" ] || continue
+    git rev-parse --verify --quiet "${base}^{commit}" >/dev/null 2>&1 || continue
+    mb=$(git merge-base HEAD "$base" 2>/dev/null) || continue
+    [ -n "$mb" ] && { printf '%s\n' "$mb"; return; }
+  done
+}
+
+# dependency_files_changed <merge-base>: succeed when the committed diff
+# touches a manifest or lockfile anywhere in the tree. A script-only
+# package.json edit triggers the audit too; one extra audit is cheaper than
+# field-level diffing. A git failure fails closed: the audit runs.
+dependency_files_changed() {
+  local out
+  out=$(git diff --name-only "$1" HEAD 2>/dev/null) || return 0
+  printf '%s\n' "$out" | grep -qE \
+    '(^|/)(package(-lock)?\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$'
+}
+
+# extract_tree <rev>: print a fresh temp dir holding the committed tree at
+# <rev>, or print nothing on failure. Audits run on extracted committed
+# trees, never on the working tree, which can hold an uncommitted revert of
+# the very lockfile a push ships.
+extract_tree() {
+  local tmp
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/pre-push-audit.XXXXXX" 2>/dev/null) || return 1
+  # tar exits 0 even on empty input, so an empty result is checked explicitly.
+  if ! { git archive "$1" 2>/dev/null | tar -x -C "$tmp" 2>/dev/null; } \
+    || [ -z "$(ls -A "$tmp" 2>/dev/null)" ]; then
+    rm -rf "${tmp:?}"
+    return 1
+  fi
+  printf '%s\n' "$tmp"
+}
+
+# tree_lockfile <dir> <manager>: print the lockfile the manager's audit
+# reads when one exists under <dir>, else nothing. Extraction is asserted
+# through this, not through the archive pipeline alone, because tar exits 0
+# even on empty input. A tree with no lockfile cannot be audited, and a base
+# without one means every finding is new.
+tree_lockfile() {
+  local dir="$1" pm="$2" f
+  case "$pm" in
+    npm) for f in package-lock.json npm-shrinkwrap.json; do
+           [ -f "$dir/$f" ] && { printf '%s\n' "$f"; return; }
+         done ;;
+    bun) for f in bun.lock bun.lockb; do
+           [ -f "$dir/$f" ] && { printf '%s\n' "$f"; return; }
+         done ;;
+    pnpm) [ -f "$dir/pnpm-lock.yaml" ] && printf '%s\n' pnpm-lock.yaml ;;
+    yarn) [ -f "$dir/yarn.lock" ] && printf '%s\n' yarn.lock ;;
+  esac
+}
+
+# findings_report <text>: succeed when an audit output looks like a findings
+# report. Every supported audit tool prints "vulnerabilities" in its report,
+# while a tool or registry failure prints an error instead. Comparing exit
+# codes alone would read an offline failure on both sides as "inherited" and
+# fail the gate open (found in review), so a failed audit without this
+# signature blocks as inconclusive on either side.
+findings_report() {
+  printf '%s' "$1" | grep -qi 'vulnerabilit'
+}
+
 hook_read
 first_run_for_call "$INPUT" pre-push-gate || exit 0
 
@@ -116,22 +191,9 @@ block_merged_branch() {
 BRANCH=$(git -C "$DIR" branch --show-current 2>/dev/null)
 if [ -n "$BRANCH" ] && command -v gh >/dev/null 2>&1 && pushes_current_branch "$BRANCH"; then
   exec 3< <(cd "$DIR" && gh pr view --json state,url -q '.state + " " + .url' 2>/dev/null)
+  MERGED_CHECK=1
   trap block_merged_branch EXIT
 fi
-
-# lockfile_changed <lockfile>
-# Fails only when this branch provably leaves the lockfile as upstream has
-# it, so its dependencies were audited on an earlier push. Without an
-# upstream or origin/HEAD to compare, it succeeds and the audit runs.
-lockfile_changed() {
-  local base
-  for base in '@{upstream}' origin/HEAD; do
-    git rev-parse --verify -q "$base" >/dev/null 2>&1 || continue
-    git diff --quiet "$base...HEAD" -- "$1" ":(top)$1" 2>/dev/null && return 1
-    return 0
-  done
-  return 0
-}
 
 # declares_dependencies: ./package.json lists dependencies or devDependencies,
 # so the checks need node_modules to run.
@@ -240,38 +302,121 @@ if [ "$PROJECT_TYPE" = "node" ]; then
   else
     has_script build && run_step "build" "CI=true $RUN build"
   fi
-  # Only critical advisories block: pre-existing high/moderate transitive CVEs are
-  # Dependabot's job, not a push gate's, and would otherwise block unrelated work.
+  # Only critical advisories block, and only when the pushed diff changes a
+  # dependency file: pre-existing high/moderate transitive CVEs are
+  # Dependabot's job, not a push gate's, and an unchanged dependency set
+  # cannot grow a new critical finding. Both audits run on extracted
+  # committed trees, never the working tree, which can hold an uncommitted
+  # revert of the very lockfile a push ships. A failing branch audit is
+  # compared against its merge-base: a base that fails the same way carries
+  # an inherited finding, so the push passes with a notice; a base that
+  # passes means the finding is new, so the push blocks. The comparison
+  # reads exit codes only, so among findings reports any baseline failure
+  # counts as inherited, and a change that swaps one inherited critical for
+  # a different critical passes too; a human or CI is the backstop for
+  # that. An audit that fails without a findings signature blocks as
+  # inconclusive instead. A push of a ref that is not checked out is
+  # not audited, as it never was; the audit follows HEAD.
   # npm audit needs package-lock.json, so a Bun repo audits its bun.lock with Bun.
+  AUDIT_CMD=""
+  AUDIT_PM="$PM"
   if [ -f bun.lock ] || [ -f bun.lockb ]; then
+    AUDIT_PM=bun
     if command -v bun >/dev/null 2>&1; then
-      run_step "audit" "bun audit --audit-level=critical"
+      AUDIT_CMD="bun audit --audit-level=critical"
     else
       echo "[pre-push-gate] audit skipped: bun is not installed." >&2
     fi
   else
     case "$PM" in
-      # An unchanged lockfile adds no dependency to audit, and the audit is
-      # the slowest step of a push.
-      npm)
-        if lockfile_changed package-lock.json; then
-          run_step "audit" "npm audit --audit-level=critical"
-        else
-          echo "[pre-push-gate] audit skipped: package-lock.json matches upstream." >&2
-        fi
-        ;;
+      npm) AUDIT_CMD="npm audit --audit-level=critical" ;;
       # Not --json: that form exits 1 on a finding of any severity.
-      pnpm) run_step "audit" "pnpm audit --audit-level critical" ;;
+      pnpm) AUDIT_CMD="pnpm audit --audit-level critical" ;;
       # Yarn Classic ignores --level for its exit code, a severity bitmask where
       # 16 is critical. Without --all --recursive, Yarn Berry audits only the
       # current workspace's direct deps.
       yarn)
         case "$(yarn --version 2>/dev/null)" in
-          1.*) run_step "audit" 'yarn audit --level critical; [ $(( $? & 16 )) -eq 0 ]' ;;
-          *) run_step "audit" "yarn npm audit --all --recursive --severity critical" ;;
+          1.*) AUDIT_CMD='yarn audit --level critical; [ $(( $? & 16 )) -eq 0 ]' ;;
+          *) AUDIT_CMD="yarn npm audit --all --recursive --severity critical" ;;
         esac
         ;;
     esac
+  fi
+  if [ -n "$AUDIT_CMD" ]; then
+    MB=$(audit_base)
+    if [ -z "$MB" ]; then
+      RUN_AUDIT=1
+    elif dependency_files_changed "$MB"; then
+      RUN_AUDIT=1
+    else
+      RUN_AUDIT=0
+      echo "[pre-push-gate] audit skipped: no dependency file changed since the merge-base." >&2
+    fi
+    if [ "$RUN_AUDIT" = 1 ]; then
+      echo "[pre-push-gate] audit..." >&2
+      PREFIX=$(git rev-parse --show-prefix)
+      AUDIT_DIR="$PROJECT_ROOT"
+      BRANCH_TMP=$(extract_tree HEAD)
+      if [ -n "$BRANCH_TMP" ]; then
+        # This trap replaces the merged-branch one, so it runs that check too.
+        trap 'if [ -n "${BRANCH_TMP:-}" ] || [ -n "${BASE_TMP:-}" ]; then rm -rf "$BRANCH_TMP" "$BASE_TMP" 2>/dev/null; fi; [ "${MERGED_CHECK:-0}" = 1 ] && block_merged_branch; :' EXIT
+        if [ -z "$(tree_lockfile "${BRANCH_TMP}/${PREFIX}" "$AUDIT_PM")" ]; then
+          echo "[pre-push-gate] audit FAILED setup: the pushed tree has no $AUDIT_PM lockfile to audit. Fix before pushing:" >&2
+          exit 2
+        fi
+        AUDIT_DIR="${BRANCH_TMP}/${PREFIX}"
+      elif git rev-parse --verify --quiet HEAD >/dev/null 2>&1; then
+        echo "[pre-push-gate] audit FAILED setup: the pushed tree could not be extracted. Fix before pushing:" >&2
+        exit 2
+      fi
+      # An unborn HEAD leaves AUDIT_DIR on the working tree, the only tree
+      # there is; nothing has been committed, so nothing else can be pushed.
+      AUDIT_OUT=$( (cd "$AUDIT_DIR" && bash -c "$AUDIT_CMD") 2>&1 )
+      AUDIT_STATUS=$?
+      if [ -n "$BRANCH_TMP" ]; then
+        rm -rf "${BRANCH_TMP:?}"
+      fi
+      if [ "$AUDIT_STATUS" -ne 0 ]; then
+        if ! findings_report "$AUDIT_OUT"; then
+          echo "[pre-push-gate] audit FAILED without a findings report (tool or registry failure), so the comparison cannot run. Fix before pushing:" >&2
+          echo "$AUDIT_OUT" | tail -40 >&2
+          exit 2
+        fi
+        if [ -z "$MB" ]; then
+          echo "[pre-push-gate] audit FAILED and no merge-base is available to compare against. Fix before pushing:" >&2
+          echo "$AUDIT_OUT" | tail -40 >&2
+          exit 2
+        fi
+        BASE_TMP=$(extract_tree "$MB")
+        if [ -z "$BASE_TMP" ]; then
+          echo "[pre-push-gate] audit FAILED and the merge-base tree could not be prepared, so the finding cannot be compared. Fix before pushing:" >&2
+          echo "$AUDIT_OUT" | tail -40 >&2
+          exit 2
+        fi
+        if [ -z "$(tree_lockfile "${BASE_TMP}/${PREFIX}" "$AUDIT_PM")" ]; then
+          echo "[pre-push-gate] audit FAILED and the merge-base lacks the $AUDIT_PM lockfile, so the finding is new. Fix before pushing:" >&2
+          echo "$AUDIT_OUT" | tail -40 >&2
+          exit 2
+        fi
+        BASE_OUT=$( (cd "${BASE_TMP}/${PREFIX}" && bash -c "$AUDIT_CMD") 2>&1 )
+        BASE_STATUS=$?
+        if [ "$BASE_STATUS" -eq 0 ]; then
+          rm -rf "${BASE_TMP:?}"
+          echo "[pre-push-gate] audit FAILED with a critical finding the merge-base does not carry. Fix before pushing:" >&2
+          echo "$AUDIT_OUT" | tail -40 >&2
+          exit 2
+        fi
+        if ! findings_report "$BASE_OUT"; then
+          echo "[pre-push-gate] audit FAILED and the merge-base audit failed without a findings report, so the comparison is inconclusive. Fix before pushing:" >&2
+          echo "$AUDIT_OUT" | tail -40 >&2
+          exit 2
+        fi
+        rm -rf "${BASE_TMP:?}"
+        echo "[pre-push-gate] audit FAILED, but the merge-base $MB fails the same audit, so the critical is inherited, not new. Pushing; fix the inherited finding soon." >&2
+        echo "$AUDIT_OUT" | tail -8 >&2
+      fi
+    fi
   fi
 fi
 
