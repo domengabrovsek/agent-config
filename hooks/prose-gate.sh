@@ -80,7 +80,7 @@ case "$MODE" in
       && git -C "$FILE_DIR" ls-files --error-unmatch "$FILE" >/dev/null 2>&1; then
       TEXT=$(git -C "$FILE_DIR" diff --unified=0 HEAD -- "$FILE" 2>/dev/null | grep -E '^\+[^+]' | sed 's/^\+//')
     else
-      TEXT=$(cat "$FILE")
+      TEXT=$(cat -- "$FILE")
     fi
     ;;
 
@@ -105,19 +105,26 @@ case "$MODE" in
     ;;
 
   corpus)
-    FILE="${2:-}"
-    [ -z "$FILE" ] && { echo "[prose-gate] corpus mode needs a file path" >&2; exit 1; }
-    [ ! -f "$FILE" ] && { echo "[prose-gate] no such file: $FILE" >&2; exit 1; }
-
-    lists_itself "$FILE" && exit 0
-    # Accepted ADRs are immutable, so the corpus pass cannot ask for a
-    # rewrite. New ADRs are still gated by file mode as they are written.
-    case "$FILE" in
-      */docs/adr/*|docs/adr/*) exit 0 ;;
-    esac
-
-    LABEL="$FILE"
-    TEXT=$(cat "$FILE")
+    # corpus takes one or more paths, so a whole corpus costs one gate call and
+    # one interpreter start. Lists and ADRs are skipped as they always were.
+    shift
+    [ "$#" -gt 0 ] || { echo "[prose-gate] corpus mode needs a file path" >&2; exit 1; }
+    LABELS=()
+    TEXTS=()
+    for FILE in "$@"; do
+      [ -f "$FILE" ] || { echo "[prose-gate] no such file: $FILE" >&2; exit 1; }
+      lists_itself "$FILE" && continue
+      # Accepted ADRs are immutable, so the corpus pass cannot ask for a
+      # rewrite. New ADRs are still gated by file mode as they are written.
+      case "$FILE" in
+        */docs/adr/*|docs/adr/*) continue ;;
+      esac
+      TEXT=$(cat -- "$FILE")
+      [ -z "$TEXT" ] && continue
+      LABELS+=("$FILE")
+      TEXTS+=("$TEXT")
+    done
+    [ "${#LABELS[@]}" -gt 0 ] || exit 0
     ;;
 
   *)
@@ -126,16 +133,20 @@ case "$MODE" in
     ;;
 esac
 
-[ -z "$TEXT" ] && exit 0
+if [ "$MODE" != "corpus" ]; then
+  [ -z "$TEXT" ] && exit 0
+  LABELS=("$LABEL")
+  TEXTS=("$TEXT")
+fi
 
 # ---------------------------------------------------------------------------
 # Check. Patterns live in one place; the tier decides block versus advise.
+# Records are label, text pairs joined by NUL, so one run checks every file.
 # ---------------------------------------------------------------------------
-printf '%s' "$TEXT" | python3 -c '
+for i in "${!LABELS[@]}"; do
+  printf '%s\0%s\0' "${LABELS[$i]}" "${TEXTS[$i]}"
+done | python3 -c '
 import re, sys
-
-text = sys.stdin.read()
-
 BLOCK = [
     # Fancy words with a plain equivalent.
     (r"utili[sz]e[sd]?", "use"),
@@ -227,83 +238,98 @@ EMOJI = re.compile(
     "[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]"
 )
 
-lines = text.split("\n")
-blocks, advisories = [], []
+def check(text):
+    lines = text.split("\n")
+    blocks, advisories = [], []
 
-def scan(rules, sink, word_boundary=True):
-    for pat, fix in rules:
-        rx = (r"\b" + pat + r"\b") if word_boundary else pat
-        for n, line in enumerate(lines, 1):
-            m = re.search(rx, line, re.IGNORECASE)
-            if m:
-                sink.append((n, m.group(0), fix))
-                break
+    def scan(rules, sink, word_boundary=True):
+        for pat, fix in rules:
+            rx = (r"\b" + pat + r"\b") if word_boundary else pat
+            for n, line in enumerate(lines, 1):
+                m = re.search(rx, line, re.IGNORECASE)
+                if m:
+                    sink.append((n, m.group(0), fix))
+                    break
 
-scan(BLOCK, blocks)
-scan(BLOCK_PHRASE, blocks, word_boundary=False)
-scan(ADVISE, advisories)
+    scan(BLOCK, blocks)
+    scan(BLOCK_PHRASE, blocks, word_boundary=False)
+    scan(ADVISE, advisories)
 
-# ASD-STE100 sentence cap. 20 words for a step, 25 for description; the check
-# uses the looser number because a line carries no step-versus-description
-# marker. Headings, tables, blockquotes and fenced code carry no sentences.
-SENTENCE_CAP = 25
-STRUCTURE = re.compile(r"^\s*(#|\||>)")
-SENTENCE_END = re.compile(r"[.!?]+(?:\s+|$)")
+    # ASD-STE100 sentence cap. 20 words for a step, 25 for description; the check
+    # uses the looser number because a line carries no step-versus-description
+    # marker. Headings, tables, blockquotes and fenced code carry no sentences.
+    SENTENCE_CAP = 25
+    STRUCTURE = re.compile(r"^\s*(#|\||>)")
+    SENTENCE_END = re.compile(r"[.!?]+(?:\s+|$)")
 
-def sentences(line):
-    line = re.sub(r"`[^`]*`", "code", line)
-    line = re.sub(r"\[[^\]]*\]\([^)]*\)", "link", line)
-    line = re.sub(r"https?://\S+", "url", line)
-    return [s for s in SENTENCE_END.split(line) if re.search(r"[A-Za-z]", s)]
+    def sentences(line):
+        line = re.sub(r"`[^`]*`", "code", line)
+        line = re.sub(r"\[[^\]]*\]\([^)]*\)", "link", line)
+        line = re.sub(r"https?://\S+", "url", line)
+        return [s for s in SENTENCE_END.split(line) if re.search(r"[A-Za-z]", s)]
 
-long_hits = []
-fenced = False
-for n, line in enumerate(lines, 1):
-    if line.lstrip().startswith("```"):
-        fenced = not fenced
-        continue
-    if fenced or STRUCTURE.match(line):
-        continue
-    for sentence in sentences(line):
-        count = len(sentence.split())
-        if count > SENTENCE_CAP:
-            long_hits.append((n, f"{count}-word sentence",
-                              "split it; the cap is 20 for a step, 25 for description"))
+    long_hits = []
+    fenced = False
+    for n, line in enumerate(lines, 1):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        if fenced or STRUCTURE.match(line):
+            continue
+        for sentence in sentences(line):
+            count = len(sentence.split())
+            if count > SENTENCE_CAP:
+                long_hits.append((n, f"{count}-word sentence",
+                                  "split it; the cap is 20 for a step, 25 for description"))
 
-# One report per sentence would take ten rounds on a long file, so show a
-# batch. Five is enough to see the pattern without burying the word list.
-advisories.extend(long_hits[:5])
+    # One report per sentence would take ten rounds on a long file, so show a
+    # batch. Five is enough to see the pattern without burying the word list.
+    advisories.extend(long_hits[:5])
 
-for n, line in enumerate(lines, 1):
-    hit = [c for c in CURLY if c in line]
-    if hit:
-        blocks.append((n, "".join(hit), "straight quotes"))
-        break
-
-for n, line in enumerate(lines, 1):
-    if line.lstrip().startswith("#"):
-        m = EMOJI.search(line)
-        if m:
-            blocks.append((n, m.group(0), "drop the emoji"))
+    for n, line in enumerate(lines, 1):
+        hit = [c for c in CURLY if c in line]
+        if hit:
+            blocks.append((n, "".join(hit), "straight quotes"))
             break
 
-sys.stdout = sys.stderr
-label = sys.argv[1]
+    for n, line in enumerate(lines, 1):
+        if line.lstrip().startswith("#"):
+            m = EMOJI.search(line)
+            if m:
+                blocks.append((n, m.group(0), "drop the emoji"))
+                break
+    return blocks, advisories
 
 def report(items):
     for n, word, fix in sorted(items):
         print(f"  line {n}: {word!r} -> {fix}")
 
-if advisories:
-    print(f"[prose-gate] {label} (advisory)")
-    report(advisories)
+raw = sys.stdin.buffer.read()
+parts = raw.split(b"\0")
+# Each record decodes on its own, so one file with an invalid byte cannot stop
+# the check for every file in the batch.
+pairs = [(parts[i].decode("utf-8", "replace"), parts[i + 1].decode("utf-8", "replace"))
+         for i in range(0, len(parts) - 1, 2)]
 
-if blocks:
-    print(f"[prose-gate] {label}")
-    print("AGENTS.md (Write plain): plain word, no filler, no chatbot phrasing.")
-    report(blocks)
-    print("(Bypass: SKIP_PROSE_GATE=1)")
-    sys.exit(2)
-' "$LABEL"
-[ $? -eq 2 ] && exit 2
-exit 0
+sys.stdout = sys.stderr
+status = 0
+for label, text in pairs:
+    blocks, advisories = check(text)
+    if advisories:
+        print(f"[prose-gate] {label} (advisory)")
+        report(advisories)
+    if blocks:
+        print(f"[prose-gate] {label}")
+        print("AGENTS.md (Write plain): plain word, no filler, no chatbot phrasing.")
+        report(blocks)
+        print("(Bypass: SKIP_PROSE_GATE=1)")
+        status = 2
+sys.exit(status)
+'
+status=$?
+# Exit 2 blocks. Any other failure would let a broken check pass, so it blocks
+# too, with a line that says the check failed rather than the text.
+[ "$status" -eq 0 ] && exit 0
+[ "$status" -eq 2 ] && exit 2
+echo "[prose-gate] the check failed with exit $status" >&2
+exit 2
