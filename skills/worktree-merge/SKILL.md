@@ -40,7 +40,8 @@ If the branch is not safe to remove, stop and explain what's still pending (unpu
    5. With `--force`, confirm the force with the user first, naming any uncommitted files it discards. Then give the user `! git -C "<main>" worktree remove --force "<worktree>" && git -C "<main>" branch -D "<branch>"`. Never run the remove in the sandbox: git deletes the worktree's admin dir, then fails on `.husky` or `.claude` paths, and leaves a tree git no longer tracks.
    6. If an earlier remove already failed that way, git reports `'<worktree>/.git' is not a .git file`. Give the user `! rm -rf "<worktree>" && git -C "<main>" worktree prune`.
    7. The user's shell has none of the step 1 variables. In each `!` command, write the absolute paths and branch name in place of `<main>`, `<worktree>`, and `<branch>`.
-4. Report what was cleaned up.
+4. Converge the main checkout: `bash ~/.agents/scripts/checkout-converge.sh "$MAIN"`. It returns the checkout to the latest default branch, stashing any dirt with a named message.
+5. Report what was cleaned up.
 
 ## After cleanup
 
@@ -54,3 +55,4 @@ When several lane-mode teammates finish, merge their branches into the integrati
 2. Merge one branch. Resolve any conflict with `/resolve-conflicts` before merging the next.
 3. After the last merge, run the full test suite, typecheck, and lint.
 4. Prune the worktrees: `~/.agents/scripts/worktree-prune.sh --apply`. It removes only unlocked worktrees whose branch is merged, squash-merged, or upstream-gone with nothing unpushed, which is the post-merge state. Lane worktrees under `.claude/worktrees/` stay locked while their teammate runs, so they survive until it finishes.
+5. Converge each lane repo's main checkout: `bash ~/.agents/scripts/checkout-converge.sh <repo>`.

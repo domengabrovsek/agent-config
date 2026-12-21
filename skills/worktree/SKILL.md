@@ -34,7 +34,8 @@ Worktrees live at `<repo-root>/.claude/worktrees/<slug>`, the directory Claude C
 6. If step 2 had to add the exclude, also add `.claude/worktrees/` to `.gitignore` and commit it with the task. The exclude covers this clone only; the `.gitignore` entry covers every clone once it merges.
 7. If `package-lock.json` exists, run `npm ci`. If only `package.json` exists, run `npm install --no-package-lock`, because `npm ci` needs a lockfile. The worktree holds only tracked files, and the push hooks need `node_modules`.
 8. If `git config core.hooksPath` is `.husky/_` and `.husky/_` is missing, continue. The sandbox keeps `.husky` read-only, so the install cannot create it, and the commit and push gates copy it from the main worktree before the first commit.
-9. Report the new working dir and branch name, then continue with the task.
+9. Return the main checkout to the latest default branch: `bash ~/.agents/scripts/checkout-converge.sh "$PWD"`. It resolves the main checkout from the worktree, fast-forwards, checks out the default branch, and stashes a dirty tree with a named, findable message instead of leaving it behind.
+10. Report the new working dir and branch name, then continue with the task.
 
 A host without `EnterWorktree` creates the same layout itself: `git worktree add --no-track -b "<branch>" "<repo-root>/.claude/worktrees/<slug>" origin/<default-branch>`, then `cd` into it. Under the Claude Code sandbox, use `EnterWorktree` for the session's own repo. A sandboxed `git worktree add` fails on a base that tracks a protected path: `.husky`, or `.claude` settings, `hooks`, `skills`, `agents`, or `commands`. For another repo, `repo-worktree.sh` skips those paths and `worktree-fill-protected.sh` copies them.
 
