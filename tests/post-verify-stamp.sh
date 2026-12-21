@@ -53,6 +53,24 @@ assert_stamp() {
   fi
 }
 
+# note <run_hook args...>: print the hook's additionalContext text.
+note() {
+  run_hook "$@" | jq -r '.hookSpecificOutput.additionalContext // empty'
+}
+
+# assert_note <name> <want-substring> <unwanted-regex> <run_hook args...>
+assert_note() {
+  local name="$1" want="$2" unwanted="$3" out
+  shift 3
+  out=$(note "$@")
+  if printf '%s' "$out" | grep -qF "$want" && ! printf '%s' "$out" | grep -qE "$unwanted"; then
+    pass "$name"
+  else
+    echo "    note was: $out" >&2
+    fail "$name"
+  fi
+}
+
 REPO="$TEST_ROOT/repo"
 HUB="$TEST_ROOT/hub"
 BARE="$TEST_ROOT/no-verify"
@@ -97,12 +115,10 @@ assert_stamp "a background run has not finished" "$REPO" none "$REPO" "npm run v
 assert_stamp "an interrupted run does not stamp" "$REPO" none "$REPO" "npm run verify" false true
 assert_stamp "a run moved to the background at the timeout does not stamp" "$REPO" none "$REPO" \
   "npm run verify" false false bz123
-out=$(run_hook "$REPO" "PATH=/x:\$PATH npm run verify")
-if printf '%s' "$out" | grep -qF "[verify-stamp] No verify stamp: anything besides"; then
-  pass "a rejected verify run tells the agent why"
-else
-  fail "a rejected verify run tells the agent why"
-fi
+assert_note "a rejected verify run tells the agent why" \
+  "a leading environment assignment can change the script shell" \
+  "not exactly|a pipe hides|a chained command" \
+  "$REPO" "PATH=/x:\$PATH npm run verify"
 out=$(run_hook "$REPO" "npm run verify:fast")
 if [ -z "$out" ]; then
   pass "verify:fast gets no note"
@@ -119,6 +135,67 @@ assert_stamp "a log redirected into the repo dirties the tree" "$REPO" none "$RE
   "npm run verify > out.log 2>&1"
 rm "$REPO/out.log"
 assert_stamp "a repo without verify does not stamp" "$BARE" none "$BARE" "npm run verify"
+
+echo
+echo "== rejection notes =="
+assert_note "a pipe names the pipe cause" "a pipe hides the exit code" \
+  "a chained command|a leading environment assignment|tree has uncommitted|redirect writes|started in the background|moved to the background|was interrupted|only one plain|not exactly|npm_config_" \
+  "$REPO" "npm run verify | tail -5"
+out=$(note "$REPO" "npm run verify | tail -5")
+if printf '%s' "$out" | grep -qF "alone, in the foreground, on a clean tree"; then
+  fail "a rejection does not repeat the shared list"
+else
+  pass "a rejection does not repeat the shared list"
+fi
+assert_note "a ; names the chain cause" "a chained command can supply the exit code" \
+  "a pipe hides|a leading environment assignment|tree has uncommitted|redirect writes|started in the background|moved to the background|was interrupted|only one plain|not exactly|npm_config_" \
+  "$REPO" "npm run verify; echo done"
+assert_note "|| names the chain cause, not a pipe" "a chained command can supply the exit code" \
+  "a pipe hides" "$REPO" "npm run verify || true"
+assert_note "an env prefix names the environment cause" "a leading environment assignment can change the script shell" \
+  "a pipe hides|not exactly" "$REPO" "PATH=/x:\$PATH npm run verify"
+assert_note "an env prefix after cd names the environment cause" "a leading environment assignment can change the script shell" \
+  "only one plain|not exactly" "$HUB" "cd $REPO && CI=1 npm run verify"
+assert_note "npm_config names that cause" "\`npm_config_*\` or \`--ignore-scripts\` can skip the script" \
+  "not exactly" "$REPO" "npm_config_script_shell=/usr/bin/true npm run verify"
+assert_note "--ignore-scripts names that cause" "\`npm_config_*\` or \`--ignore-scripts\` can skip the script" \
+  "not exactly" "$REPO" "npm run verify --ignore-scripts"
+assert_note "a chained cd prefix names the cd cause" "only one plain \`cd <dir> &&\` may come before the command" \
+  "not exactly" "$HUB" "cd $REPO; cd $BARE && npm run verify"
+assert_note "another command shape names the catch-all cause" "the command is not exactly \`npm run verify\` plus a trailing redirect" \
+  "a pipe hides|a chained command|a leading environment assignment|tree has uncommitted|redirect writes|started in the background|moved to the background|was interrupted|only one plain|npm_config_" \
+  "$REPO" "npm run verify --silent"
+touch "$REPO/out.log"
+assert_note "an in-repo redirect names its target" "the redirect writes \`out.log\` inside the repo" \
+  "tree has uncommitted" "$REPO" "npm run verify > out.log 2>&1"
+rm "$REPO/out.log"
+assert_note "a background run names its cause" "the run was started in the background" \
+  "a pipe hides|a chained command|a leading environment assignment|tree has uncommitted|redirect writes|moved to the background|was interrupted|only one plain|not exactly|npm_config_" \
+  "$REPO" "npm run verify" true
+assert_note "a timeout-moved run names its cause" "the run moved to the background at the Bash timeout" \
+  "started in the background|not exactly" "$REPO" "npm run verify" false false bz123
+assert_note "an interrupted run names its cause" "the run was interrupted" \
+  "a pipe hides|a chained command|a leading environment assignment|tree has uncommitted|redirect writes|started in the background|moved to the background|only one plain|not exactly|npm_config_" \
+  "$REPO" "npm run verify" false true
+out=$(note "$REPO" "CI=1 npm run verify | tail -5")
+if printf '%s' "$out" | grep -qF "a leading environment assignment can change the script shell" \
+  && printf '%s' "$out" | grep -qF "a pipe hides the exit code" \
+  && ! printf '%s' "$out" | grep -qE "not exactly|only one plain|tree has uncommitted"; then
+  pass "several shape causes are reported together"
+else
+  echo "    note was: $out" >&2
+  fail "several shape causes are reported together"
+fi
+touch "$REPO/d1" "$REPO/d2" "$REPO/d3" "$REPO/d4"
+out=$(note "$REPO" "npm run verify")
+if printf '%s' "$out" | grep -qF "the tree has uncommitted or untracked files: \`d1\`, \`d2\`, \`d3\` and 1 more"; then
+  pass "a dirty tree lists three entries and the count left"
+else
+  echo "    note was: $out" >&2
+  fail "a dirty tree lists three entries and the count left"
+fi
+rm "$REPO/d1" "$REPO/d2" "$REPO/d3" "$REPO/d4"
+
 rm -f "$(stamp_file "$REPO")"
 echo '{"cwd":"'"$REPO"'","tool_input":{"command":"npm run verify"}}' \
   | (cd "$TEST_ROOT" && SKIP_VERIFY_STAMP=1 bash "$HOOK") > /dev/null

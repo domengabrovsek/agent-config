@@ -20,7 +20,9 @@
 # stamp, because npm_config_script_shell=/usr/bin/true or a skipped script
 # exits 0 without running verify.
 #
-# Always exits 0. Bypass with SKIP_VERIFY_STAMP=1.
+# A rejected run gets one note naming each matched cause and its fix; the
+# hook never repeats the full list of requirements. Always exits 0. Bypass
+# with SKIP_VERIFY_STAMP=1.
 
 [ "${SKIP_VERIFY_STAMP:-}" = "1" ] && exit 0
 
@@ -42,37 +44,97 @@ case "$COMMAND" in
   *) exit 0 ;;
 esac
 
-# no_stamp <reason>: say why a verify run left no stamp, so the agent re-runs
-# the right shape instead of finding out at `gh pr create`. verify:fast and
-# other verify:* scripts never stamp and get no note.
-no_stamp() {
-  if printf '%s\n' "$COMMAND" | grep -qE 'npm run verify([[:space:]]|$)'; then
-    emit_context PostToolUse "[verify-stamp] No verify stamp: $1. Run \`cd <repo> && npm run verify\` alone, in the foreground, on a clean tree."
-  fi
+# verify:fast and other verify:* scripts never stamp and get no note.
+printf '%s\n' "$COMMAND" | grep -qE 'npm run verify($|[[:space:];|&)])' || exit 0
+
+CAUSES=()
+add_cause() { CAUSES[${#CAUSES[@]}]="$1"; }
+WORK="$COMMAND"
+SHAPE=0
+
+# emit_causes: print one note naming every matched cause and exit 0.
+emit_causes() {
+  local note="" cause
+  for cause in "${CAUSES[@]}"; do
+    if [ -z "$note" ]; then note="$cause"; else note="$note; $cause"; fi
+  done
+  emit_context PostToolUse "[verify-stamp] No verify stamp: $note."
   exit 0
 }
 
-printf '%s\n' "$COMMAND" | grep -qiE 'npm_config_|--ignore-scripts' && no_stamp "npm_config_* and --ignore-scripts can skip the script"
-[ "$(echo "$INPUT" | jq -r '.tool_input.run_in_background // false')" = "true" ] && no_stamp "a background run has not finished when it starts"
+if printf '%s\n' "$COMMAND" | grep -qiE 'npm_config_|--ignore-scripts'; then
+  add_cause '`npm_config_*` or `--ignore-scripts` can skip the script (remove it)'
+  SHAPE=1
+fi
+[ "$(echo "$INPUT" | jq -r '.tool_input.run_in_background // false')" = "true" ] \
+  && add_cause 'the run was started in the background, so it had not finished (run it in the foreground)'
 # A foreground run that outlives the Bash timeout moves to the background and
 # reports success at that moment, before verify has finished.
-[ -n "$(echo "$INPUT" | jq -r '.tool_response.backgroundTaskId // empty')" ] && no_stamp "the run moved to the background before it finished"
-[ "$(echo "$INPUT" | jq -r '.tool_response.interrupted // false')" = "true" ] && no_stamp "the run was interrupted"
+[ -n "$(echo "$INPUT" | jq -r '.tool_response.backgroundTaskId // empty')" ] \
+  && add_cause 'the run moved to the background at the Bash timeout (raise the timeout or run it in the foreground)'
+[ "$(echo "$INPUT" | jq -r '.tool_response.interrupted // false')" = "true" ] \
+  && add_cause 'the run was interrupted (rerun it)'
 
-CORE="$COMMAND"
-case "$CORE" in
+# A single plain `cd <dir> &&` may lead the command. Any other cd prefix is
+# its own cause; leave WORK whole so later checks still see the command.
+case "$WORK" in
   "cd "*"&&"*)
-    # Only a single `cd <path>`: a `;` before the `&&` would stamp the wrong repo.
-    PREFIX=${CORE%%"&&"*}
-    printf '%s\n' "$PREFIX" | grep -qE '^cd[[:space:]]+[^[:space:];|&]+[[:space:]]*$' || no_stamp "only a single \`cd <dir> &&\` may come before it"
-    CORE=${CORE#*&&}
+    # Only a single `cd <path>`: a `;` before the `&&` would name the wrong repo.
+    PREFIX=${WORK%%"&&"*}
+    if printf '%s\n' "$PREFIX" | grep -qE '^cd[[:space:]]+[^[:space:];|&]+[[:space:]]*$'; then
+      WORK=${WORK#*&&}
+      WORK=$(printf '%s\n' "$WORK" | sed -E 's/^[[:space:]]+//')
+    else
+      add_cause 'only one plain `cd <dir> &&` may come before the command (use one plain `cd`)'
+      SHAPE=1
+    fi
     ;;
 esac
-CORE=$(printf '%s\n' "$CORE" | sed -E \
-  -e 's/^[[:space:]]+//' \
-  -e ':redir' -e 's/[[:space:]]+[0-9]?(>>?|>&)[[:space:]]*[^[:space:]&|;]+[[:space:]]*$//' -e 't redir' \
-  -e 's/[[:space:]]+$//')
-[ "$CORE" = "npm run verify" ] || no_stamp "anything besides \`npm run verify\` and a trailing redirect can hide or fake the exit code"
+
+# `||` is a chain, not a pipe, so drop the pairs before testing for `|`.
+PIPE_TEST=$(printf '%s\n' "$WORK" | sed 's/||//g')
+case "$PIPE_TEST" in
+  *"|"*)
+    add_cause 'a pipe hides the exit code (run `npm run verify` without it)'
+    SHAPE=1
+    ;;
+esac
+case "$WORK" in
+  *";"*|*"&&"*|*"||"*)
+    add_cause 'a chained command can supply the exit code (run `npm run verify` alone)'
+    SHAPE=1
+    ;;
+esac
+
+# Strip trailing output redirections and remember their file targets. An fd
+# duplicate such as `2>&1` has no path and is dropped on its own.
+REDIRECT_TARGETS=()
+while :; do
+  if printf '%s\n' "$WORK" | grep -qE '[[:space:]]+[0-9]?>&[0-9-]+$'; then
+    WORK=$(printf '%s\n' "$WORK" | sed -E 's/[[:space:]]+[0-9]?>&[0-9-]+$//')
+    continue
+  fi
+  if printf '%s\n' "$WORK" | grep -qE '[[:space:]]+[0-9]?>>?[[:space:]]*[^[:space:]]+$'; then
+    target=$(printf '%s\n' "$WORK" | sed -E 's/^.*[[:space:]]+[0-9]?>>?[[:space:]]*([^[:space:]]+)$/\1/')
+    REDIRECT_TARGETS[${#REDIRECT_TARGETS[@]}]="$target"
+    WORK=$(printf '%s\n' "$WORK" | sed -E 's/[[:space:]]+[0-9]?>>?[[:space:]]*[^[:space:]]+$//')
+    continue
+  fi
+  break
+done
+
+if printf '%s\n' "$WORK" | grep -qE '^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)+'; then
+  add_cause 'a leading environment assignment can change the script shell (remove it)'
+  SHAPE=1
+  WORK=$(printf '%s\n' "$WORK" | sed -E 's/^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)+//')
+fi
+
+WORK=$(printf '%s\n' "$WORK" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+if [ "$SHAPE" = 0 ] && [ "$WORK" != "npm run verify" ]; then
+  add_cause 'the command is not exactly `npm run verify` plus a trailing redirect (run `cd <repo> && npm run verify` alone)'
+fi
+
+[ "${#CAUSES[@]}" -gt 0 ] && emit_causes
 
 DIR=$(resolve_repo_dir "$COMMAND" "$CWD")
 # The PostToolUse cwd may already be the cd target, so a relative cd path resolves twice.
@@ -84,9 +146,52 @@ cd "$DIR" || exit 0
 
 has_script verify || exit 0
 
+# A redirect inside the repo leaves an untracked file and dirties the tree, so
+# name its target before the dirty check.
+DIR=$(cd "$DIR" && pwd -P)
+for target in "${REDIRECT_TARGETS[@]}"; do
+  [ -n "$target" ] || continue
+  case "$target" in
+    /*) abs="$target" ;;
+    *) abs="$DIR/$target" ;;
+  esac
+  target_dir=$(dirname "$abs")
+  if resolved=$(cd "$target_dir" 2>/dev/null && pwd -P); then
+    abs="$resolved/$(basename "$abs")"
+  fi
+  case "$abs" in
+    "$DIR"/*)
+      add_cause "the redirect writes \`$target\` inside the repo (point the log outside the repo or at an ignored path)"
+      ;;
+  esac
+done
+[ "${#CAUSES[@]}" -gt 0 ] && emit_causes
+
 GIT_DIR=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null) || exit 0
 HEAD_SHA=$(git rev-parse HEAD 2>/dev/null) || exit 0
-[ -z "$(git status --porcelain 2>/dev/null)" ] || no_stamp "the tree has uncommitted or untracked files"
+
+# A dirty tree lists up to three entries, so the note says what to clean.
+DIRTY_PATHS=$(git status --porcelain 2>/dev/null | sed -E 's/^.. //' | LC_ALL=C sort)
+if [ -n "$DIRTY_PATHS" ]; then
+  listed=""
+  shown=0
+  total=0
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    total=$((total + 1))
+    if [ "$shown" -lt 3 ]; then
+      path=$(printf '%s' "$path" | tr -d '\r\n')
+      if [ -z "$listed" ]; then listed="\`$path\`"; else listed="$listed, \`$path\`"; fi
+      shown=$((shown + 1))
+    fi
+  done <<< "$DIRTY_PATHS"
+  extra=""
+  if [ "$total" -gt 3 ]; then
+    extra=" and $((total - 3)) more"
+  fi
+  add_cause "the tree has uncommitted or untracked files: $listed$extra (commit, stash, or ignore them)"
+  emit_causes
+fi
 
 printf '%s\n' "$HEAD_SHA" > "$GIT_DIR/agent-verify-passed" || exit 0
 
