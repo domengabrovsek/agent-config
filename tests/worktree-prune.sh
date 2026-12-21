@@ -617,4 +617,19 @@ run_prune "$REPO" --apply
 check "an unsandboxed run removes them" absent "$WT/husky"
 check "and deletes the branch" no_branch "$REPO" husky
 
+# One dry run over the whole fixture must read repo facts once, not once per
+# worktree. The shim counts every git start the script itself makes.
+SPAWN="$TEST_ROOT/spawn"
+mkdir -p "$SPAWN/bin"
+SPAWN_LOG="$SPAWN/git.log"
+: > "$SPAWN_LOG"
+printf '#!/bin/bash\necho x >> "%s"\nexec "%s" "$@"\n' "$SPAWN_LOG" \
+  "$(command -v git)" > "$SPAWN/bin/git"
+chmod +x "$SPAWN/bin/git"
+SPAWN_REPO="$TEST_ROOT/spawn-repo"
+build_fixture "$SPAWN_REPO"
+PATH="$SPAWN/bin:$PATH" bash "$SCRIPT" --repo "$SPAWN_REPO" >/dev/null 2>&1 || true
+GIT_CALLS=$(wc -l < "$SPAWN_LOG" | tr -d ' ')
+check "a dry run over the fixture makes at most 34 git calls" test "$GIT_CALLS" -le 34
+
 finish
