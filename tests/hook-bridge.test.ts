@@ -264,6 +264,7 @@ function registerFake(): Map<string, Handler> {
   const pi: Pick<ExtensionAPI, 'on'> = {
     on(name: string, handler: (event: never, ctx: never) => unknown) {
       handlers.set(name, handler as Handler);
+      return () => {};
     },
   };
   registerBridge(pi as ExtensionAPI);
