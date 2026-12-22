@@ -15,6 +15,15 @@ This skill covers what a regex cannot see.
 2. Rewrite. Keep the meaning, keep the register.
 3. Ask what a reader does with each sentence. If a sentence supports no action, no decision, and no fact, cut it.
 
+## Sentence limits
+
+These limits cover docs, ADRs, specs, rules, skills, commit messages and PR bodies. Chat replies are exempt, because hard caps make an answer choppy. `hooks/prose-gate.sh` warns about a sentence over 25 words and a causal "since".
+
+- Use active voice and present tense, and name the actor. Keep one idea per sentence.
+- Cap an instruction at 20 words and a description at 25. Give one action per instruction.
+- Limit a noun cluster to three words and a paragraph to six sentences.
+- Use "because" for cause and "since" only for time.
+
 ## Patterns
 
 ### Say what it does, not how it feels
@@ -78,6 +87,6 @@ This one is judgment, not a rule, because the `term: definition` shape used thro
 
 Recorded so a future re-vendor does not silently reintroduce these.
 
-- **The "Adding soul" section.** Two of its six items already exist here in stronger form: "have opinions" is `rules/communication.md` (lead with your recommendation), "be specific" is "Verify before asserting" in `AGENTS.md` (cite the file and line). The other four ("vary rhythm", "let some mess in", "acknowledge complexity", "use I") contradict the length caps and the one-idea-per-sentence rule in "Write plain" in `AGENTS.md`. The output surfaces here are commit messages, ADRs, PR bodies and chat replies, where terse is the correct register.
+- **The "Adding soul" section.** Two of its six items already exist here in stronger form: "have opinions" is `rules/communication.md` (lead with your recommendation), "be specific" is "Verify before asserting" in `AGENTS.md` (cite the file and line). The other four ("vary rhythm", "let some mess in", "acknowledge complexity", "use I") contradict the sentence limits above. The output surfaces here are commit messages, ADRs and PR bodies, where terse is the correct register.
 - **Sentence-case headings.** The convention here is title case for document titles and sentence case for ADR decision statements, which are sentences. Adopting the upstream rule would rename 36 headings for no gain in clarity.
 - **Four words from the upstream lists.** `surface`, `features`, `vector` and `harness` are terms of art in this repo, so `hooks/prose-gate.sh` does not check them.

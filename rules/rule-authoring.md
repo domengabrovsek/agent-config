@@ -31,7 +31,7 @@ Every **rule** bullet in an in-scope file ends with a tag. A rule bullet says "d
 
 Format: backtick-wrapped, single space before, end of line.
 
-Rule text itself follows the Write plain section of `AGENTS.md` - a rule the reader has to parse twice does not get followed. `(hook)`
+Rule text itself follows the sentence limits in `skills/write-plain/SKILL.md` - a rule the reader has to parse twice does not get followed. `(hook)`
 
 ```markdown
 - No `var` in JS/TS - use `const` or `let` `(hook)`
@@ -63,11 +63,14 @@ Out of scope: `MEMORY.md`, `keybindings.json`, `settings.json`, `docs/`, `README
 
 ## Claude 5 authoring defaults
 
-Claude 5 family models (Fable/Opus 5+) changed which instructions help and which hurt. When authoring or editing any rule, persona, or skill, apply these defaults (source: platform.claude.com prompting guide for Opus 5):
+Claude 5 family models (Fable/Opus 5+) changed which instructions help and which hurt. When authoring or editing any rule, persona, or skill, apply these defaults (sources: the [Opus 5.6 prompting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6) and [Getting the most out of Opus 5.6](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/)):
 
 - Do not add attention-level verification instructions ("verify your work", "double-check", "re-verify before finishing") - the model self-verifies unprompted, and explicit verification instructions cause over-verification and token waste. Encode verification as mechanical gates (hooks, `/verify-done`, CI) instead. `(review-time: distinguishing attention-level nagging from concrete gate commands requires reading intent)`
 - Do not add conservative-filter review instructions ("only report high-severity", "be conservative with findings") - they suppress real findings. Ask for everything and filter in a later pass. `(review-time: semantic classification of review instructions)`
 - Prefer one clear directive over multi-sentence safety rails - the model is more instruction-sensitive than earlier generations; verbose rails cause over-compliance and scope distortion. When migrating older prompt text, cut rails rather than adding them. `(review-time: phrasing judgment)`
+- Put a number on repeated work, such as test runs and review rounds. Current models check their own work and wait for each check. `(review-time: spotting repeated work needs the whole workflow)`
+- Scope a writing-style rule to one kind of text. A house style for all writing makes chat replies hard to read. `(review-time: scope depends on the surrounding text)`
+- For open-ended work, state the goal, how it is checked, and what must not change. Keep step lists for fragile operations. `(review-time: telling the two apart needs judgment)`
 
 ## Lifecycle - moving a rule between layers
 

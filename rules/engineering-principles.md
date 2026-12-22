@@ -10,7 +10,7 @@
 ## Shape of the work
 
 - Ship thin end-to-end slices (UI plus API plus DB plus test), not horizontal layers. Too large? Narrow the scope: fewer fields, simpler validation, fewer edge cases `(review-time: slice-shape judgment)`
-- Before removing or changing existing code, find out why it exists. Run `git blame`, read the commit, check linked issues. No context and it looks unnecessary? Ask, do not silently delete `(review-time: requires recognizing the absence of context)`
+- Ask before deleting code that looks unnecessary when its history does not explain it `(review-time: requires recognizing the absence of context)`
 - Catch problems as early as the stack allows: types, then lint, then unit tests, then integration, then runtime validation, then monitoring. Something the type system can catch does not need a test - fix the types `(review-time: layer-selection judgment)`
 
 ## When information conflicts

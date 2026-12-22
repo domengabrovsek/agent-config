@@ -2,7 +2,7 @@
 
 **When to apply:** a task splits into 2+ independent sub-tasks touching different files.
 
-**Lane mode** and **Panel mode** are defined in `CONTEXT.md`. Lane mode mutates files and needs worktrees; panel mode is read-only and does not.
+**Lane mode** mutates files and needs worktrees. **Panel mode** is read-only and does not.
 
 ## Rules
 
@@ -17,7 +17,7 @@
 
 ## When not to parallelize
 
-Skip it for a single focused change, tightly coupled steps, work that fits in a handful of tool calls, or verifying your own finished work. Claude 5 models delegate eagerly and self-verify; spawn overhead beats the win on small tasks `(review-time: task-shape judgment)`
+Skip it for a single focused change, tightly coupled steps, work that fits in a handful of tool calls, or verifying your own finished work. Spawn overhead beats the win on small tasks `(review-time: task-shape judgment)`
 
 ## Panel protocol
 

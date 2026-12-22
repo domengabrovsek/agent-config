@@ -8,7 +8,7 @@ A teammate re-reads its context and reports back, and you then read the report. 
 - Do the work yourself when a few reads, edits, or checks cover it `(review-time: task-shape judgment)`
 - Brief the teammate fully the first time. Act on its summary rather than redoing its work `(review-time: about how the brief and reply get used)`
 - Never read `agents/*.md` into the main conversation. That pollutes context and bleeds the persona's bias into unrelated work later in the session `(review-time: file-access decision, not a code pattern)`
-- Teammates may disagree. Surface the conflict to the user rather than silently picking a side `(review-time: requires reading several teammate outputs)`
+- When teammates disagree, check their claims and decide on the evidence. Tell the user when it changes a decision that is theirs `(review-time: requires reading several teammate outputs)`
 
 ## Personas
 
