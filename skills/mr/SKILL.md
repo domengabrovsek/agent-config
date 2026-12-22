@@ -20,7 +20,7 @@ description: "Create a merge request or pull request from the current branch: ve
 4. **Review all commits on the branch**: run `git log <base>..HEAD` and `git diff <base>...HEAD` to understand the full changeset `(review-time: see section note)`
 5. **Enforce conventional commits**: every commit subject on the branch must pass `is_conventional` in `hooks/lib/commit-msg.sh`, which lists the allowed types in `CONVENTIONAL_TYPES`. If any commit fails, stop and ask the user to amend or rewrite the commit history. Do not proceed. `(review-time: see section note)`
 6. **Check for env-specific values**: scan diff for hard-coded URLs, credentials, environment names that look wrong for the target branch `(review-time: see section note)`
-7. **Push branch** with `-u` flag `(review-time: see section note)`
+7. **Push branch** with `git push origin <branch>`, never `-u`, because the sandbox keeps `.git/config` read-only `(review-time: see section note)`
 8. **Generate and validate the PR title**: `(review-time: see section note)`
    - Compose a conventional-commit title summarizing the change `(review-time: see section note)`
    - Validate it with the same `is_conventional` check as commit subjects. `hooks/pre-pr-test-gate.sh` blocks a create whose title fails it `(hook)`
@@ -65,7 +65,7 @@ description: "Create a merge request or pull request from the current branch: ve
 ## Rules
 
 - Use CLI tools (`gh pr create` / `glab mr create`), not MCP tools or APIs (except `glab api` for MR dependencies - `glab mr create` has no dependency flag) `(review-time: see section note)`
-- Pass the body via HEREDOC for correct formatting `(review-time: see section note)`
+- Write the body to a file first, then pass it with `--body-file`, or as `--description` on GitLab `(review-time: see section note)`
 - If auth fails, stop and ask the user to authenticate - do not retry `(review-time: see section note)`
 - If the repo has a specific MR template, prefer it over the default `(review-time: see section note)`
 - Never reference local Claude artifacts (research notes, plans, session summaries under `.claude/state/`, etc.) in the MR/PR description - they only have value locally and mean nothing to reviewers `(review-time: see section note)`

@@ -135,7 +135,7 @@ The per-slice cycle in `build`: the QA Expert writes and locks failing tests, an
 _Avoid_: "TDD loop" for the multi-role cycle.
 
 **Branch review**:
-The single review in `build` after the last slice: a read-only panel reviews the branch diff, and fixes are re-reviewed up to three rounds.
+The single review in `build` after the last slice: a read-only panel reviews the branch diff, and the review ends after at most two rounds.
 _Avoid_: "slice review", since the panel reviews the whole branch.
 
 **Blocked on me**:

@@ -20,7 +20,7 @@ Each skill runs on its own. Pick the ones a task needs, in the order that fits i
 | Investigate a prod incident with evidence-first hypothesis ranking | `/debug <error>` |
 | Resolve a GitHub issue end-to-end | `/fix-issue 1234` |
 | Review someone's PR | `/review-pr 567` |
-| Verify everything before pushing | `/verify-done` |
+| Run the full gate before opening a PR | `/verify-done` |
 | Open a PR/MR (reuses a verify pass at HEAD or runs `/verify-done`, then checks commit format and the title) | `/mr` |
 | Watch CI on the current branch | `/ci` |
 | Address reviewer comments on a PR (bots answered, humans drafted) | `/pr-comments` |

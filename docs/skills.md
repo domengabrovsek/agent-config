@@ -119,7 +119,7 @@ The author of code never grades it. Each slice with tests runs steps 1 and 2, an
 | 2 | Implementer | Makes the tests pass. `pre-edit-test-lock.sh` blocks edits to locked tests |
 | 3 | Review panel | After the last slice: PR Reviewer and Cybersecurity Expert on the branch diff, plus GDPR, UX, or PostgreSQL Expert when the diff touches their domain |
 | 4 | Implementer, QA Expert | Fix code findings and test findings |
-| 5 | Review panel | Re-reviews until no blocker remains, up to three rounds |
+| 5 | Review panel | Re-reviews until no accepted finding remains, up to two rounds |
 
 `/verify-done` then runs the Spec Verifier, which runs each acceptance criterion's check at HEAD and records PASS or FAIL in `evidence.md`. `pre-pr-evidence-gate.sh` blocks the PR until every automated criterion passes at HEAD.
 

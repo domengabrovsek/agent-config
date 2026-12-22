@@ -29,7 +29,7 @@ For each task in the plan:
 3. **Compile continuously**: the project must build after every increment. The post-edit hook checks each edited file; run the typecheck when a change crosses files `(review-time: see section note)`
 4. **Test alongside**: write tests as part of the increment, not as a separate step afterward `(review-time: see section note)`
 5. **Checkpoint**: after completing each task: `(review-time: see section note)`
-   - Run `npm run verify:fast` when package.json declares it. Otherwise run the tests and typecheck the task touched. The full gate runs once, at Completion `(review-time: see section note)`
+   - Run the tests and typecheck the task touched, once. The full gate runs once, at Completion `(review-time: see section note)`
    - If all pass, commit with a conventional commit message `(review-time: see section note)`
    - If any fail, fix before moving to the next task - never accumulate errors across tasks `(review-time: see section note)`
 
@@ -51,9 +51,9 @@ Every plan gets this review, with or without Tests-first slices. Review the bran
 3. **Fix**: the implementer fixes accepted code findings, and the `QA Expert` fixes test findings. Checkpoint `(review-time: see section note)`
    - Return only the failing unit, never the whole branch. Passing work stays untouched `(review-time: see section note)`
    - Each return carries the unit, the finding, its evidence (file:line, expected vs actual), and a scope line naming the files the fix may touch `(review-time: see section note)`
-4. **Re-review**: the same panel reviews the fix diff. Review is done when the panel returns no blockers or issues `(review-time: see section note)`
+4. **Re-review**: the same panel reviews the fix diff. Review is done when no accepted blocker or issue remains `(review-time: see section note)`
 
-Budget: three review rounds. Escalate under **Blocked on me** when the cap is hit, the same failure repeats twice, or a finding invalidates the plan. Log each round in `tasks.md` `(review-time: see section note)`
+Budget: two review rounds. Escalate under **Blocked on me** when the cap is hit, the same failure repeats twice, or a finding invalidates the plan. Log each round in `tasks.md` `(review-time: see section note)`
 
 ## Finishing
 

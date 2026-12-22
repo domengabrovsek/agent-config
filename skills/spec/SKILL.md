@@ -9,13 +9,13 @@ Resolve `$STATE` first: `.claude/state` in the main checkout of the repo being c
 
 Follow this workflow:
 
-1. **Discovery**: ask the user clarifying questions before writing anything. Cover:
+1. **Discovery**: read the request and the code first. Ask the user only for what they leave open. The draft needs an answer for each of these:
    - **Who** - who is the user/audience for this feature?
    - **What** - what exactly should it do? What is the expected behavior?
    - **Why** - what problem does it solve? What is the success metric?
    - **Constraints** - what technical, time, or scope constraints exist?
    - **Boundaries** - what is explicitly out of scope?
-   - Ask **one question at a time**, waiting for the answer before asking the next. The list above is the topic checklist to cover across the discovery phase, not a batch to dump in one turn. See `rules/communication.md`.
+   - Ask **one question at a time**, waiting for the answer before asking the next. See `rules/communication.md`.
 
 2. **Draft the spec**: based on the answers, write a specification with these sections. Give every acceptance criterion an ID and a check. Prefer `test` or `cmd`; use `manual` only when no command can prove it:
 

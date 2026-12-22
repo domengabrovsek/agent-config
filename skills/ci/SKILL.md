@@ -36,7 +36,7 @@ description: "Monitor the CI pipeline for the current branch via a background Mo
      d. **Classify the failure as transient or real before proposing any change** - transient = infra outage, rate limit, queued/timed-out runner, auth/network flake, registry or dependency propagation delay; real = a test/lint/type/build/coverage failure caused by the code under change. State the classification `(review-time: see section note)`
      e. **If transient**: re-run the failed job (`gh run rerun <run-id> --failed` / `glab ci retry <job-id>`) and keep monitoring - do NOT edit code for a transient failure. Escalate to the user only if it recurs after a re-run `(review-time: see section note)`
      f. Run `~/.agents/scripts/notify.sh "CI failed - <failure-summary>"`
-     g. **If real, fix it**: make the change, run `npm run verify:fast` when package.json declares it, otherwise `/verify-done`. Commit, push, and keep monitoring. The push hook runs the fast gate again `(review-time: see section note)`
+     g. **If real, fix it**: make the change and run the check that failed. Commit, push, and keep monitoring. The push hook runs its own checks `(review-time: see section note)`
      h. **Before `gh pr ready`**: with a declared `verify`, the hook needs `<git-dir>/agent-verify-passed` equal to HEAD. Run `npm run verify` once if it is not `(review-time: see section note)`
      i. Report what failed and what changed in the same message as the next action `(review-time: see section note)`
 
@@ -45,8 +45,7 @@ description: "Monitor the CI pipeline for the current branch via a background Mo
 The monitor scripts poll CI status every 30 seconds but only emit a line when the status **changes**. This means:
 
 - Zero token cost while the pipeline is running and status hasn't changed `(review-time: see section note)`
-- Claude reacts within ~30s of a status change (vs up to 2 min with /loop) `(review-time: see section note)`
-- No CronDelete cleanup needed - the script exits on terminal state, ending the Monitor `(review-time: see section note)`
+- The script exits on a terminal state, which ends the Monitor `(review-time: see section note)`
 - If `gh`/`glab` fails 5 times in a row (auth expired, network down), the script exits with an error notification `(review-time: see section note)`
 
 ## Important: Non-interactive commands only
