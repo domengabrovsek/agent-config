@@ -81,13 +81,13 @@ Avoid specific file paths or code snippets - they go stale fast. Exception: if a
 
 ## Acceptance criteria
 
-- [ ] Criterion 1 `(review-time: see section note)`
-- [ ] Criterion 2 `(review-time: see section note)`
-- [ ] Criterion 3 `(review-time: see section note)`
+- [ ] Criterion 1
+- [ ] Criterion 2
+- [ ] Criterion 3
 
 ## Blocked by
 
-- A reference to the blocking ticket (if any) `(review-time: see section note)`
+- A reference to the blocking ticket (if any)
 
 Or "None - can start immediately" if no blockers.
 
