@@ -202,6 +202,19 @@ The Pi resources live in `pi/`. Shared skills come from `~/.agents/skills`, and 
 
 The bootstrap does not install or upgrade Pi. It does not manage credentials, project trust, tools, or isolation. The linked `pi/settings.json` and `pi/models.json` do set the default provider, default model, and package list. Pi has no built-in sandbox, so unattended work needs an external boundary. See [Pi's security guidance](https://pi.dev/docs/latest/security). Auto-compaction stays off: a long session gets handed off or stopped, not silently summarized.
 
+### Local models
+
+`pi/models.json` adds an `ollama` provider for models served by Ollama on the same machine. The default model stays the cloud one. Switch with `/model`, or start with `pi --provider ollama --model qwen3.6:35b-a3b`.
+
+```bash
+brew install ollama && brew services start ollama
+ollama pull qwen3.6:35b-a3b
+```
+
+- Ollama serves an OpenAI-compatible API on `localhost:11434`. It ignores the `apiKey` placeholder.
+- `contextWindow` only tells Pi how much to send. Ollama sizes the real context per model load from free memory. On a 64 GB Mac it loads Qwen3.6's full 262k; check with `ollama ps`, and set `OLLAMA_CONTEXT_LENGTH` when it shows less.
+- Pick a model that makes native tool calls. Models that print the call as text, such as `qwen2.5-coder`, cannot drive Pi.
+
 ### Extensions
 
 | Extension | Does |
