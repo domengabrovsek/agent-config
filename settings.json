@@ -506,7 +506,7 @@
     ]
   },
   "sandbox": {
-    "enabled": true,
+    "enabled": false,
     "allowUnsandboxedCommands": false,
     "excludedCommands": [
       "~/.agents/scripts/gcloud-agent-login.sh nonprod",
