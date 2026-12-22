@@ -70,7 +70,9 @@ The `env` block in `settings.json` sets these variables for every Claude Code se
 
 ## Claude Code sandbox
 
-`settings.json` turns on Claude Code's [sandbox](https://code.claude.com/docs/en/sandboxing) for every session on the machine. Bash commands run under OS-level limits:
+`settings.json` configures Claude Code's [sandbox](https://code.claude.com/docs/en/sandboxing) but leaves it off by default. While it is off, the deny list, the hooks, and auto mode's classifier are the only checks on a Bash command.
+
+To turn it on for one project, type `/sandbox` and pick a mode. Claude Code saves the choice in that project's `.claude/settings.local.json`. Bash commands then run under OS-level limits:
 
 | Limit | Setting |
 | --- | --- |
@@ -97,7 +99,9 @@ The `env` block in `settings.json` sets these variables for every Claude Code se
 
 ### gcloud for agents
 
-Agents never use your gcloud login. A `SessionStart` hook sets `CLOUDSDK_CONFIG` to `~/.config/gcloud-agent`, which holds only short-lived impersonated tokens.
+By default, agents do not use your gcloud login. A `SessionStart` hook sets `CLOUDSDK_CONFIG` to `~/.config/gcloud-agent`, which holds only short-lived impersonated tokens.
+
+The sandbox protections below apply only while the sandbox is on. While it is off, a command can still point gcloud at your login.
 
 1. List targets in `~/.config/gcloud-agent/targets`, one per line: `<configuration-name> <service-account-email> <project-id>`. The first is active by default. Agents cannot edit this file, so they cannot add a service account for you to mint.
 2. In your own terminal, run `scripts/gcloud-agent-login.sh`. It mints a one-hour token per target.
