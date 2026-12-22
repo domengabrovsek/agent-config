@@ -5,7 +5,7 @@ description: "Routes agent hosts to the applicable detailed standards in this re
 
 # Rulebook
 
-Load detailed standards for the current task from `rules/`. Read only the relevant files from the routing table. Do not read every rule by default.
+Load detailed standards for the current task from `rules/`. Read only the relevant files from the routing table that are not in your context yet. Claude Code loads each rule without `paths:` frontmatter at session start. Do not read every rule by default.
 
 Every host reaches these files at `~/.agents/rules/`. Claude Code also has them at `~/.claude/rules/`.
 

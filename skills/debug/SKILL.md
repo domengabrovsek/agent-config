@@ -32,7 +32,7 @@ No red-capable command, no Phase 2 - jumping to a hypothesis before the loop exi
 
 ## Phase 2 - Hypotheses
 
-List 3-5 possible root causes ranked by evidence strength - generating several up front stops you anchoring on the first plausible idea. For each:
+List the plausible root causes, ranked by evidence strength. Write down every one you can support before testing any, so you do not anchor on the first. For each:
 
 - **Hypothesis** - one line. `(review-time: see section note)`
 - **Prediction** - the falsifiable test it implies: "if this is the cause, then changing X makes the bug disappear / changing Y makes it worse." If you can't state a prediction, it's a vibe - sharpen or discard it. `(review-time: falsifiability judgment, not pattern-checkable)`
@@ -40,7 +40,7 @@ List 3-5 possible root causes ranked by evidence strength - generating several u
 - **Evidence against** - what would have to be true that isn't. `(review-time: see section note)`
 - **Cheapest verification** - what one command, query, or read would confirm or rule it out. `(review-time: see section note)`
 
-Pick the top candidate. If two are tied or the user has a strong prior, ask the user to choose. Do not proceed to Phase 3 on a guess.
+Test the top candidate first. If two are tied, run the cheapest check that separates them. Do not proceed to Phase 3 on a guess.
 
 ## Phase 3 - Fix
 

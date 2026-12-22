@@ -49,7 +49,7 @@ Every bug fix must follow this sequence:
 2. **Confirm RED**: run the test - it must fail, proving the bug exists
 3. **Fix**: implement the minimum code change to fix the root cause
 4. **Confirm GREEN**: run the test - it must pass
-5. **Regression**: run the full test suite to verify nothing else broke
+5. **Regression**: run the tests for the changed code. The full suite runs once, before the PR
 
 If you cannot write a failing test, you do not fully understand the bug. Investigate further before coding a fix.
 

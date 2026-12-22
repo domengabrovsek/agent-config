@@ -37,7 +37,7 @@ Setting the `/goal` is a one-time human decision. It pre-authorizes the in-scope
 | Field | Example |
 | --- | --- |
 | `target_branch` | the repo's default branch, e.g. `main` |
-| verification cmd | `npm run verify:fast` per slice and `npm run verify` once per branch, when package.json declares them. Otherwise the repo's CI checks |
+| verification cmd | The slice's own tests per slice, then `npm run verify` once per branch when package.json declares it, otherwise the repo's CI checks |
 | CI tool | glab / gh (auto-detected by `/ci`) |
 | `post_completion_action` | trigger the `notify_reviewers` job / none |
 | worktree root | `<repo>/.claude/worktrees/` per repo; sibling repos get theirs from `/worktree --repo` |

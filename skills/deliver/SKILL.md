@@ -40,7 +40,7 @@ Stop and ask only for these `(review-time: see section note)`:
 
 ## Budget and escalation
 
-- Three review rounds for the branch, from `/build` `(review-time: see section note)`
+- Two review rounds for the branch, from `/build` `(review-time: see section note)`
 - Three attempts at the same CI failure, from `/ci` `(review-time: see section note)`
 - The same failure twice on any other step `(review-time: see section note)`
 - A finding or conflict that invalidates the plan: update the plan, and ask only if the scope changes `(review-time: see section note)`
