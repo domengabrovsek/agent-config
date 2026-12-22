@@ -75,16 +75,17 @@ The design decisions this config still runs on. Each entry states the choice and
 - Each registry command runs `~/.claude/hooks/<name>`, which links to the main checkout. An opened repo cannot replace a gate with its own `hooks/` copy, and a worktree runs the main checkout's hooks.
 - Cost: a hook edit takes effect only once it reaches the main checkout, so its `tests/*.sh` suite or `npm test` verifies it first.
 
-### The deny list adds friction; the Claude Code sandbox is the boundary
+### The deny list adds friction; the Claude Code sandbox is an opt-in boundary
 
 - One literal list in `settings.json` blocks the same commands and paths on every host, such as `rm -rf`, force-pushes, and reads of secrets.
-- Literal patterns miss variants such as `rm -fr`, and a `Read` deny never stopped a CLI from reading its own credentials. Claude Code runs Bash in its OS sandbox, which enforces the `Read` denies for every subprocess. See [the sandbox](setup.md#claude-code-sandbox).
+- Literal patterns miss variants such as `rm -fr`, and a `Read` deny never stopped a CLI from reading its own credentials. Only Claude Code's OS sandbox enforces the `Read` denies for every subprocess. See [the sandbox](setup.md#claude-code-sandbox).
+- The sandbox is off by default, and `/sandbox` turns it on for one project. Cost: with it off, a command can read credentials, reach any host, and edit the live config.
 - `allowUnsandboxedCommands` is `false`, because under auto mode an escape request may not reach a human. `excludedCommands` holds three entries, and agents cannot write any of the scripts. All three ignore the caller's environment and refuse symlinks.
   - `~/.agents/scripts/gcloud-agent-login.sh nonprod` lets agents refresh their own nonprod token. It takes no arguments from the agent.
   - `~/.agents/scripts/worktree-fill-protected.sh *` takes a worktree path from the agent. It only copies protected files from the main checkout, which agents cannot write, so the content stays the user's. A broad entry such as `docker` stays out, because it could mount any host path and read what the denies protect.
   - `~/.agents/scripts/drawio-export.sh *` takes a `.drawio` path under `~/dev`, because Electron cannot start inside the sandbox. It writes only the `.png` next to it. draw.io runs under its own `sandbox-exec` profile with no IP traffic and no access to the home folder beyond its own files. Cost: draw.io parses an agent-written diagram outside the Claude Code sandbox.
 - The boundary has [known gaps](setup.md#known-gaps), chiefly a writable `.git/config`.
-- Codex and Pi have no such boundary, so unattended work there still needs an external one, as [setup](setup.md#pi) notes for Pi.
+- Codex and Pi have no such boundary. Unattended work there, or on Claude Code with the sandbox off, needs an external one, as [setup](setup.md#pi) notes for Pi.
 
 ### Cap the always-loaded text
 
