@@ -12,8 +12,10 @@
   "markdown": {
     "mermaid": "streaming"
   },
-  "showCacheMissNotices": true,
   "enableInstallTelemetry": false,
+  "extensions": [
+    "-builtin:mcp"
+  ],
   "packages": [
     "npm:pi-ollama-cloud",
     "npm:pi-subagents",
@@ -27,5 +29,11 @@
     "defaultSubagentOnlyExtensions": [
       "~/.pi/agent/extensions/hook-bridge.ts"
     ]
+  },
+  "notices": {
+    "cacheMisses": true,
+    "cacheWarming": true,
+    "compactionCosts": true,
+    "reasoningDrops": true
   }
 }
