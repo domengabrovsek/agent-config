@@ -240,7 +240,7 @@ ollama pull qwen3.6:35b-a3b
 
 ### Packages
 
-- [`pi-mcp-adapter`](https://pi.dev/packages/pi-mcp-adapter) loads Notion, Slack, and Playwright from `pi/mcp.json`, plus each project's `.mcp.json`. Host-specific config discovery stays off.
+- [`pi-mcp-adapter`](https://pi.dev/packages/pi-mcp-adapter) loads Notion, Slack, and Playwright from `pi/mcp.json`, plus each project's `.mcp.json`. Host-specific config discovery stays off. `pi/settings.json` turns off Pi's built-in `builtin:mcp`, because both register `/mcp` and Pi warns at every start while both are on.
 - [`pi-intercom`](https://pi.dev/packages/pi-intercom) lets sessions message each other and lets delegated children escalate to their supervisor.
 - [`pi-subagents`](https://pi.dev/packages/pi-subagents) spawns the shared personas in `agents/` as child Pi sessions. Background runs return control while the child works, and worktree lanes come back with a managed branch. Its worktrees go to the system temp dir on `pi-parallel-*` branches, and `PI_SUBAGENTS_WORKTREE_DIR` retargets them. `worktree-prune` sweeps them after merges.
 - `pi-ollama-cloud` adds the Ollama Cloud provider.
