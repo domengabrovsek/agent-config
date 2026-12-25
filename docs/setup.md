@@ -63,8 +63,9 @@ The `env` block in `settings.json` sets these variables for every Claude Code se
 | --- | --- | --- |
 | `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` | `1` | Claude Code's experimental agent teams feature, for the teammates that lane and panel mode spawn |
 | `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` | `1` | [Code Mode](https://code.claude.com/docs/en/code-mode): Claude runs tool calls from JavaScript in the `REPL` tool. Deny rules and `PreToolUse` hooks still see each call under its usual name. Needs v2.1.327 or later with mods loaded; an older version starts without it. Code Mode sessions resume only with the variable still set |
-| `CLAUDE_CODE_PLUGIN_DIRS` | `~/.claude/mods/pr-band:~/.claude/mods/pr-fleet:~/.claude/mods/alerts` | Loads the [pr-band](../mods/pr-band/README.md), [pr-fleet](../mods/pr-fleet/README.md), and [alerts](../mods/alerts/README.md) mods from the linked `mods/` dir |
+| `CLAUDE_CODE_PLUGIN_DIRS` | `~/.claude/mods/session-focus:~/.claude/mods/pr-band:~/.claude/mods/pr-fleet:~/.claude/mods/alerts` | Loads the [session-focus](../mods/session-focus/README.md), [pr-band](../mods/pr-band/README.md), [pr-fleet](../mods/pr-fleet/README.md), and [alerts](../mods/alerts/README.md) mods from the linked `mods/` dir |
 | `NODE_USE_ENV_PROXY` | `1` | Node's built-in `fetch` through the sandbox proxy. See [the sandbox](#claude-code-sandbox) |
+| `CHECKPOINT_DISABLE` | `1` | Terraform without its update check, which calls a HashiCorp server |
 
 `attribution` is empty for commits and PRs, so Claude Code does not ask for the trailers and footers the commit and PR gates refuse.
 
