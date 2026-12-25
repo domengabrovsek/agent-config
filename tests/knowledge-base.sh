@@ -52,6 +52,10 @@ SKIP_KNOWLEDGE_BASE_GATE=1 expect_exit "the bypass passes" 0 run_gate "$TEST_ROO
 expect_exit --says "$KB/README.md" "notes lists the index" 0 kb notes
 check "notes lists the repo note from a worktree" says "$KB/repos/app.md"
 
+ln -s "$PROJECT_DIR/scripts" "$TEST_ROOT/linked-scripts"
+linked() { (cd "$TEST_ROOT/wt" && bash "$TEST_ROOT/linked-scripts/knowledge-base.sh" notes); }
+expect_exit --says "$KB/repos/app.md" "the script works through a linked scripts dir" 0 linked
+
 expect_exit "not-needed requires a reason" 2 kb record not-needed
 expect_exit "updated requires a PR URL" 2 kb record updated soon
 expect_exit "rejected records leave the gate on" 2 run_gate "$TEST_ROOT/wt"
