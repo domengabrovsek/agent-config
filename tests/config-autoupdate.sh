@@ -91,6 +91,15 @@ setup
 OUT=$(AGENT_CONFIG_REPO="$TEST_ROOT/clone" SKIP_CONFIG_AUTOUPDATE=1 bash "$HOOK" 2>&1)
 check "SKIP_CONFIG_AUTOUPDATE turns it off" not up_to_date
 
+setup
+OUT=$(AGENT_CONFIG_REPO="$TEST_ROOT/missing" KNOWLEDGE_BASE_DIR="$TEST_ROOT/clone" bash "$HOOK" 2>&1)
+check "a knowledge base fast-forwards too" up_to_date
+check "the knowledge base update is reported" says "Updated knowledge base"
+
+setup
+OUT=$(AGENT_CONFIG_REPO="$TEST_ROOT/missing" KNOWLEDGE_BASE_DIR="$TEST_ROOT/clone" SKIP_KNOWLEDGE_BASE_AUTOUPDATE=1 bash "$HOOK" 2>&1)
+check "SKIP_KNOWLEDGE_BASE_AUTOUPDATE turns it off" not up_to_date
+
 run "$TEST_ROOT/missing"
 check "a missing checkout exits quietly" exited 0 [ -z "$OUT" ]
 

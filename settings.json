@@ -94,6 +94,7 @@
       "Edit(~/.kube/**)",
       "Edit(~/.config/gcloud/**)",
       "Edit(~/.config/gcloud-agent/targets)",
+      "Edit(~/.agents/local.env)",
       "Edit(**/agent-config/scripts/gcloud-agent-login.sh)",
       "Edit(**/agent-config/scripts/worktree-fill-protected.sh)",
       "Edit(**/agent-config/scripts/drawio-export.sh)",
@@ -243,6 +244,12 @@
           {
             "type": "command",
             "command": "HOOK=\"$HOME/.claude/hooks/pre-pr-evidence-gate.sh\"; [ -x \"$HOOK\" ] && exec \"$HOOK\"",
+            "if": "Bash(gh pr create *)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "HOOK=\"$HOME/.claude/hooks/pre-pr-knowledge-base-gate.sh\"; [ -x \"$HOOK\" ] && exec \"$HOOK\"",
             "if": "Bash(gh pr create *)",
             "timeout": 15
           },
@@ -452,7 +459,7 @@
           {
             "type": "command",
             "command": "HOOK=\"$HOME/.claude/hooks/config-autoupdate.sh\"; [ -x \"$HOOK\" ] && \"$HOOK\" || true",
-            "timeout": 20
+            "timeout": 40
           }
         ]
       },

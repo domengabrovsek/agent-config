@@ -61,6 +61,7 @@ These run before the tool call and can block it. The rows follow registry order.
 | `pre-git-state-refresh.sh` | `git push` and `git commit`, also through `git -C <dir>`, and `gh pr` `edit`, `comment`, `merge`, `close`, `ready`, `review`; not `gh pr create` | Never. It adds a `[pr-state]` line with the branch's PR state | `SKIP_PR_STATE_REFRESH` |
 | `pre-pr-test-gate.sh` | `gh pr create`, `gh pr ready` | The title is not conventional, or HEAD has no passing verify run | `SKIP_PR_TEST_GATE` |
 | `pre-pr-evidence-gate.sh` | `gh pr create`, when a spec names the branch | A non-manual acceptance criterion lacks a PASS row at HEAD | `SKIP_EVIDENCE_GATE` |
+| `pre-pr-knowledge-base-gate.sh` | `gh pr create`, when `KNOWLEDGE_BASE_DIR` is set and holds a note for the repo | The branch has no recorded [knowledge base](setup.md#knowledge-base) decision. `KNOWLEDGE_BASE_GATE=warn` adds the message as context instead | `SKIP_KNOWLEDGE_BASE_GATE` |
 | `pre-push-gate.sh` | `git push`, including `git -C <dir> push` | The branch's PR already merged, a repo check fails, the package manager or `node_modules` is missing, `core.hooksPath` names a missing dir, or a changed dependency set grows a new critical audit finding. See below | `SKIP_PUSH_GATE` |
 | `pre-commit-branch-gate.sh` | `git commit`, including `git -C <dir> commit` | The branch is `main` or `master` | `SKIP_COMMIT_BRANCH_GATE` |
 | `pre-commit-msg-gate.sh` | `git commit`, including `git -C <dir> commit` | The command contains a `Co-authored-by` trailer, or the subject is not a conventional commit | `SKIP_COAUTHOR_GATE` for the trailer, `SKIP_CONVENTIONAL_GATE` for the subject |
@@ -96,7 +97,7 @@ The prose gate also prints advisories that never block: words to reconsider, sen
 | Event | Hook | Does |
 | --- | --- | --- |
 | `SessionStart`, startup | `symlink-check.sh` | Warns when the Claude Code links drifted, with the fix command; `SKIP_SYMLINK_CHECK=1` turns it off. Claude Code only, because it audits the Claude Code dir. Pi runs its `drift-check` extension instead |
-| `SessionStart`, startup | `config-autoupdate.sh` | Fast-forwards the config checkout to the remote default branch, so a merged PR goes live on the next session. A clean checkout on a branch that is gone from origin, as after a merge, first switches back. It skips a checkout on another branch or with local changes, and says so when merged commits are waiting. `SKIP_CONFIG_AUTOUPDATE=1` turns it off |
+| `SessionStart`, startup | `config-autoupdate.sh` | Fast-forwards the config checkout, and the knowledge base when one is set, to the remote default branch, so a merged PR goes live on the next session. A clean checkout on a branch that is gone from origin, as after a merge, first switches back. It skips a checkout on another branch or with local changes, and says so when merged commits are waiting. `SKIP_CONFIG_AUTOUPDATE=1` and `SKIP_KNOWLEDGE_BASE_AUTOUPDATE=1` turn off one each |
 | `SessionStart` | Inline `echo` into `CLAUDE_ENV_FILE` | Points `CLOUDSDK_CONFIG` at `~/.config/gcloud-agent`, so agent gcloud calls use impersonated tokens. See [the sandbox](setup.md#gcloud-for-agents) |
 | `SessionStart` | Inline `echo` into `CLAUDE_ENV_FILE` | Sources `hooks/lib/agent-shell.sh` before every Bash command. It removes the interactive `rm`, `mv`, and `cp` aliases, points `XDG_CACHE_HOME` at `~/.cache/agent`, on macOS puts the `hooks/lib/bin` shims first on `PATH`, and on each `cd` it puts the node named by the nearest `.nvmrc` first on `PATH`. The `mktemp` shim passes `-p "$TMPDIR"` when no template is given, because macOS `mktemp` ignores `TMPDIR` and the sandbox blocks its fallback |
 | `SessionStart` | `herdr-agent-state.sh` | Reports the session to herdr when `HERDR_ENV=1`. herdr manages this file and overwrites it on reinstall. Claude Code only, because it reports the agent as `claude`. Pi has its own `herdr-agent-state` extension |
@@ -108,16 +109,18 @@ The prose gate also prints advisories that never block: words to reconsider, sen
 
 Each `SKIP_*` variable takes the value `1` and is read from the environment of the hook process. Hooks inherit the host's environment, not the tool command's, so set the variable when you start the host, as in `SKIP_PROSE_GATE=1 claude` or `SKIP_PROSE_GATE=1 pi`.
 
+To keep a hook off for good, set the variable in `~/.agents/local.env`, as [setup](setup.md#local-settings) describes. A variable in the environment wins over the file.
+
 A bypass is a deliberate human override, not a tool for the agent. A pull request that relies on one says so in its description.
 
 ## The deny list
 
-`permissions.deny` in `settings.json` holds 129 rules:
+`permissions.deny` in `settings.json` holds 130 rules:
 
 | Kind | Count | Examples |
 | --- | --- | --- |
 | `Read(...)` | 46 | `Read(**/.env)`, `Read(~/.ssh/**)`, `Read(**/*.pem)` |
-| `Edit(...)` | 49 | `Edit(**/.env.production)`, `Edit(~/.aws/**)`, `Edit(**/.git/agent-verify-passed)` |
+| `Edit(...)` | 50 | `Edit(**/.env.production)`, `Edit(~/.aws/**)`, `Edit(**/.git/agent-verify-passed)` |
 | `Bash(...)` | 33 | `Bash(rm -rf *)`, `Bash(git push --force *)`, `Bash(git push * main)`, `Bash(gh pr merge *)` |
 | MCP | 1 | `mcp__claude_ai_Atlassian__*` |
 
@@ -149,6 +152,8 @@ A bypass is a deliberate human override, not a tool for the agent. A pull reques
 | `commit-msg.sh` | The commit message and prose gates | Extracts the message from a `git commit` command and spots a reused one |
 | `attribution.sh` | The commit message and PR body gates | Finds the AI attribution `rules/git-conventions.md` bans |
 | `context.sh` | The verify stamp, PR watch, and PR state hooks | Prints the JSON that adds text to the model's context |
+| `local-env.sh` | `hook.sh`, and each hook that checks a `SKIP_*` variable before it reads the payload | Reads `SKIP_*` and `KNOWLEDGE_BASE_*` from `~/.agents/local.env` without sourcing it |
+| `knowledge-base.sh` | The knowledge base gate, `scripts/knowledge-base.sh` | Finds the repo's note, the notes citing changed files, and the recorded decision |
 | `config-repo.sh` | `config-autoupdate.sh`, `symlink-check.sh` | Finds the config checkout: `AGENT_CONFIG_REPO`, then `CLAUDE_DOTFILES_REPO`, then the target of the config dir's `hooks` link |
 | `state-roots.sh` | The test lock and the evidence gate | Finds `.claude/state/` in the main checkout, then in a worktree |
 | `once.sh` | The Bash hooks registered under several `if` rules | Lets only the first run on a tool call do the work, keyed by `tool_use_id` |
@@ -171,7 +176,8 @@ A bypass is a deliberate human override, not a tool for the agent. A pull reques
 | `tests/outbound-email-scrub.sh` | The email scrub on each tool, its allowed addresses, and the block on Codex and Pi |
 | `tests/post-edit-hooks.sh` | The three per-edit hooks |
 | `tests/symlink-check.sh` | The drift check |
-| `tests/config-autoupdate.sh` | The config fast-forward, and each case it skips |
+| `tests/knowledge-base.sh`, `tests/local-env.sh` | The knowledge base gate and script, and the local settings file |
+| `tests/config-autoupdate.sh` | The config and knowledge base fast-forward, and each case it skips |
 | `tests/config-repo.sh` | `hooks/lib/config-repo.sh`: override order and the hooks link |
 | `tests/worktree-prune.sh` | `scripts/worktree-prune.sh` with its `--registry` mode, and the `worktree-cleanup.sh` hook that runs both passes |
 | `tests/once.sh` | `hooks/lib/once.sh`: claim dir mode, per-user fallback, fail-open |

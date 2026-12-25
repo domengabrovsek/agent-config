@@ -77,6 +77,7 @@
       "*/agent-config/scripts/worktree-fill-protected.sh": "deny",
       "*/credentials.json": "deny",
       "*/service-account*.json": "deny",
+      "~/.agents/local.env": "deny",
       "~/.aws/*": "deny",
       "~/.azure/*": "deny",
       "~/.config/gcloud-agent/targets": "deny",

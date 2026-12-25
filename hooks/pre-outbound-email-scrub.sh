@@ -29,6 +29,8 @@
 # address, such as `curl -x` or `--resolve`, is scrubbed too.
 # Bypass with SKIP_EMAIL_SCRUB=1.
 
+# shellcheck source=lib/local-env.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/local-env.sh"
 [ "${SKIP_EMAIL_SCRUB:-}" = "1" ] && { cat >/dev/null; exit 0; }
 
 # Every address the scrub matches holds @ or %40, which JSON may also spell
