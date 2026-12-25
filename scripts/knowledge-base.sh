@@ -12,7 +12,8 @@
 # hooks/pre-pr-knowledge-base-gate.sh reads it.
 set -u
 
-LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/hooks/lib"
+# ~/.agents/scripts is a symlink, so the physical dir comes before its parent.
+LIB="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && cd .. && pwd)/hooks/lib"
 # shellcheck source=../hooks/lib/local-env.sh
 . "$LIB/local-env.sh"
 # shellcheck source=../hooks/lib/knowledge-base.sh
