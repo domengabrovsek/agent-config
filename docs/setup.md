@@ -167,6 +167,41 @@ Three paths assume the default dirs:
 - `CLAUDE_CODE_PLUGIN_DIRS` names only `~/.claude/mods/` paths. A machine without the `~/.claude` links loads no mod.
 - `pi/settings.json` loads the hook bridge into subagents from `~/.pi/agent/extensions/`. A machine with only `~/.pi-personal/agent` runs subagents without it.
 
+## Local settings
+
+Settings that belong to one person or machine live in `~/.agents/local.env`, outside this repo. Copy the template and edit it:
+
+```bash
+cp templates/local.env.example ~/.agents/local.env
+```
+
+- The hooks read `KEY=value` lines whose name starts with `SKIP_` or `KNOWLEDGE_BASE_` and ignore the rest. They never run the file as a script.
+- A variable set in the environment wins. `AGENT_LOCAL_ENV` names another file.
+- The deny list stops agents from editing the default file, because a `SKIP_*` line turns a gate off.
+- Without the file, every hook runs and the knowledge base feature is off.
+
+### Knowledge base
+
+A knowledge base is a folder of Markdown notes, in its own git repo, that explains how several repos work together. Two conventions connect it to the hooks:
+
+- `repos/<repo>.md` describes one repo and is named after the repo's folder. A repo without a note is not checked.
+- A note cites a file as `<repo>/<path>`, so the gate can list the notes a change may affect.
+
+| Variable | Default | Sets |
+| --- | --- | --- |
+| `KNOWLEDGE_BASE_DIR` | Unset, which turns the feature off | The folder |
+| `KNOWLEDGE_BASE_INDEX` | `README.md` | The note to read first, relative to the folder |
+| `KNOWLEDGE_BASE_GATE` | `block` | `warn` reminds the agent instead of blocking the PR |
+
+With a folder set, a session start fast-forwards its checkout. Before `gh pr create`, the agent records whether the notes changed:
+
+```bash
+~/.agents/scripts/knowledge-base.sh record updated <knowledge-base-pr-url>
+~/.agents/scripts/knowledge-base.sh record not-needed <reason>
+```
+
+The record holds for the branch and stays in the git dir, so a public PR never names a private knowledge base.
+
 ## Codex
 
 The bootstrap adds these `config.toml` settings, each only when absent:

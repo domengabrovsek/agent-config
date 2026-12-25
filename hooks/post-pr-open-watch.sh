@@ -5,6 +5,8 @@
 #
 # Always exits 0. Bypass with SKIP_PR_WATCH=1.
 
+# shellcheck source=lib/local-env.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/local-env.sh"
 [ "${SKIP_PR_WATCH:-}" = "1" ] && exit 0
 
 # shellcheck source=lib/resolve-repo.sh

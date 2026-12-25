@@ -1,7 +1,8 @@
 #!/bin/bash
 # SessionStart hook (matcher: startup).
 # Fast-forwards the agent config checkout to its remote default branch, so a
-# merged pull request goes live on the next session without a manual pull.
+# merged pull request goes live on the next session without a manual pull. Does
+# the same for the knowledge base when KNOWLEDGE_BASE_DIR is set.
 # Non-blocking: it always exits 0.
 #
 # The sandbox keeps the live checkout read-only to agent commands, so a pull
@@ -14,61 +15,71 @@
 #
 # The checkout resolves through config_repo_dir in hooks/lib/config-repo.sh.
 #
-# Bypass with SKIP_CONFIG_AUTOUPDATE=1 in the environment.
+# Bypass with SKIP_CONFIG_AUTOUPDATE=1 or SKIP_KNOWLEDGE_BASE_AUTOUPDATE=1.
 
-[ "$SKIP_CONFIG_AUTOUPDATE" = "1" ] && exit 0
-
+# shellcheck source=lib/local-env.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/local-env.sh"
 # shellcheck source=lib/config-repo.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/config-repo.sh"
 
-LIVE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-REPO=$(config_repo_dir "$LIVE_DIR") || exit 0
-git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 || exit 0
-
 say() { echo "[config-autoupdate] $1"; }
 
-DEFAULT=$(git -C "$REPO" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
-DEFAULT=${DEFAULT#origin/}
-DEFAULT=${DEFAULT:-main}
+# fast_forward <repo> <label> <Label>: updates one checkout, or says why not.
+fast_forward() {
+  local repo="$1" label="$2" title="$3" default clean branch behind
+  git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || return 0
 
-# A slow network or a credential prompt must not hold up the session start.
-export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=5}"
-if ! GIT_TERMINAL_PROMPT=0 git -C "$REPO" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=5 \
-  fetch --quiet origin "$DEFAULT" 2>/dev/null; then
-  exit 0
-fi
+  default=$(git -C "$repo" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
+  default=${default#origin/}
+  default=${default:-main}
 
-CLEAN=1
-[ -z "$(git -C "$REPO" status --porcelain --untracked-files=no)" ] || CLEAN=0
-
-# A branch that was pushed and is now gone from the remote was merged or
-# dropped, so a clean checkout returns to the default branch. The branch and
-# its commits stay; only the checkout moves.
-BRANCH=$(git -C "$REPO" branch --show-current)
-if [ -n "$BRANCH" ] && [ "$BRANCH" != "$DEFAULT" ] && [ "$CLEAN" -eq 1 ] \
-  && git -C "$REPO" show-ref --verify --quiet "refs/remotes/origin/$BRANCH"; then
-  GIT_TERMINAL_PROMPT=0 git -C "$REPO" ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1
-  if [ $? -eq 2 ] && git -C "$REPO" switch --quiet "$DEFAULT" 2>/dev/null; then
-    say "Switched agent config from $BRANCH, which is gone from origin, back to $DEFAULT."
-    BRANCH=$DEFAULT
+  # A slow network or a credential prompt must not hold up the session start.
+  export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=5}"
+  if ! GIT_TERMINAL_PROMPT=0 git -C "$repo" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=5 \
+    fetch --quiet origin "$default" 2>/dev/null; then
+    return 0
   fi
-fi
 
-BEHIND=$(git -C "$REPO" rev-list --count "HEAD..origin/$DEFAULT" 2>/dev/null)
-[ "${BEHIND:-0}" -gt 0 ] || exit 0
+  clean=1
+  [ -z "$(git -C "$repo" status --porcelain --untracked-files=no)" ] || clean=0
 
-if [ "$BRANCH" != "$DEFAULT" ]; then
-  say "Agent config in $REPO is on ${BRANCH:-a detached HEAD}, so $BEHIND merged commits on $DEFAULT are not live. Make config changes in a worktree."
-  exit 0
-fi
-if [ "$CLEAN" -eq 0 ]; then
-  say "Agent config in $REPO has local changes, so $BEHIND merged commits are not live."
-  exit 0
-fi
+  # A branch that was pushed and is now gone from the remote was merged or
+  # dropped, so a clean checkout returns to the default branch. The branch and
+  # its commits stay; only the checkout moves.
+  branch=$(git -C "$repo" branch --show-current)
+  if [ -n "$branch" ] && [ "$branch" != "$default" ] && [ "$clean" -eq 1 ] \
+    && git -C "$repo" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+    GIT_TERMINAL_PROMPT=0 git -C "$repo" ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1
+    if [ $? -eq 2 ] && git -C "$repo" switch --quiet "$default" 2>/dev/null; then
+      say "Switched $label from $branch, which is gone from origin, back to $default."
+      branch=$default
+    fi
+  fi
 
-if git -C "$REPO" merge --ff-only --quiet "origin/$DEFAULT" >/dev/null 2>&1; then
-  say "Updated agent config to $(git -C "$REPO" log -1 --format='%h %s')."
-else
-  say "Agent config in $REPO could not fast-forward to origin/$DEFAULT."
+  behind=$(git -C "$repo" rev-list --count "HEAD..origin/$default" 2>/dev/null)
+  [ "${behind:-0}" -gt 0 ] || return 0
+
+  if [ "$branch" != "$default" ]; then
+    say "$title in $repo is on ${branch:-a detached HEAD}, so $behind merged commits on $default are not live. Make changes in a worktree."
+    return 0
+  fi
+  if [ "$clean" -eq 0 ]; then
+    say "$title in $repo has local changes, so $behind merged commits are not live."
+    return 0
+  fi
+
+  if git -C "$repo" merge --ff-only --quiet "origin/$default" >/dev/null 2>&1; then
+    say "Updated $label to $(git -C "$repo" log -1 --format='%h %s')."
+  else
+    say "$title in $repo could not fast-forward to origin/$default."
+  fi
+}
+
+if [ "${SKIP_CONFIG_AUTOUPDATE:-}" != "1" ] \
+  && REPO=$(config_repo_dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"); then
+  fast_forward "$REPO" "agent config" "Agent config"
+fi
+if [ "${SKIP_KNOWLEDGE_BASE_AUTOUPDATE:-}" != "1" ] && [ -n "${KNOWLEDGE_BASE_DIR:-}" ]; then
+  fast_forward "$KNOWLEDGE_BASE_DIR" "knowledge base" "Knowledge base"
 fi
 exit 0

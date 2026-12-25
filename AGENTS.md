@@ -30,7 +30,7 @@ Finish the request. List other work worth doing at the end, without starting it.
 
 ### Knowledge base
 
-Under `~/dev/personal`, read `System map.md` and `repos/<repo>.md` in `~/dev/personal/knowledge-base`, if present. Fix notes your change makes wrong by pull request.
+Before work that crosses repos, run `~/.agents/scripts/knowledge-base.sh notes` and read what it lists. No output means none is configured. Fix notes your change makes wrong by pull request.
 
 ## Skills and detailed rules
 

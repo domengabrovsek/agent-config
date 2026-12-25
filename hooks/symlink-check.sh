@@ -13,7 +13,9 @@
 #
 # Bypass with SKIP_SYMLINK_CHECK=1 in the environment.
 
-[ "$SKIP_SYMLINK_CHECK" = "1" ] && exit 0
+# shellcheck source=lib/local-env.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/local-env.sh"
+[ "${SKIP_SYMLINK_CHECK:-}" = "1" ] && exit 0
 
 LIVE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 [ -d "$LIVE_DIR" ] || exit 0

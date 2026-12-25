@@ -5,6 +5,9 @@
 # way: a `[<hook>]` prefix on the first stderr line, the bypass variable on
 # the last, then exit 2. These helpers keep that shape in one place.
 
+# shellcheck source=local-env.sh
+. "$(dirname "${BASH_SOURCE[0]}")/local-env.sh"
+
 # hook_read
 # Reads the payload from stdin into INPUT, and sets COMMAND, CWD and FILE from
 # tool_input.command, cwd and tool_input.file_path with one jq call. A missing
