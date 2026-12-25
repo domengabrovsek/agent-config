@@ -102,7 +102,7 @@ The prose gate also prints advisories that never block: words to reconsider, sen
 | `SessionStart` | Inline `echo` into `CLAUDE_ENV_FILE` | Sources `hooks/lib/agent-shell.sh` before every Bash command. It removes the interactive `rm`, `mv`, and `cp` aliases, points `XDG_CACHE_HOME` at `~/.cache/agent`, on macOS puts the `hooks/lib/bin` shims first on `PATH`, and on each `cd` it puts the node named by the nearest `.nvmrc` first on `PATH`. The `mktemp` shim passes `-p "$TMPDIR"` when no template is given, because macOS `mktemp` ignores `TMPDIR` and the sandbox blocks its fallback |
 | `SessionStart` | `herdr-agent-state.sh` | Reports the session to herdr when `HERDR_ENV=1`. herdr manages this file and overwrites it on reinstall. Claude Code only, because it reports the agent as `claude`. Pi has its own `herdr-agent-state` extension |
 | `SessionStart`, `CwdChanged`, `Stop` | `herdr-pane-context.sh` | Reports `$repo`, `$branch`, and `$wt` pane tokens to the herdr sidebar when `HERDR_ENV=1`. On `SessionStart` it also reports `$model`, because only that event carries the model. It also sets one of `$c0` to `$c13`, a color marker that the herdr config styles. Each new repo in a space takes the lowest unused color, saved in `~/.local/state/herdr/repo-colors`. Outside a git repo, `$repo` is the folder name. It also sets `$gap` and `$heading` on the first agent of each repo in a space, and `$title` on agents with no `$focus` label, so the sidebar groups agents by repo. `$pad` lines up the agents below a heading. A heading lost with its agent returns when the hook next runs in any pane. `Stop` catches a branch switch inside a session. On a fresh `SessionStart` (source `startup`) it also sorts the agent panel by repo through `agent.view.set`. Codex and Pi run only the `SessionStart` entry, through `dispatch.sh` |
-| `SessionEnd` | `worktree-cleanup.sh` | Runs the hook checkout's `scripts/worktree-prune.sh --apply --min-idle 30` and `scripts/checkout-converge.sh --fast` on the current repo, then detached on each repo in `~/.cache/agent/worktree-repos`. It keeps locked worktrees. `HARNESS_DISABLE_WORKTREE_CLEANUP=1`, or the legacy `CLAUDE_DISABLE_WORKTREE_CLEANUP=1`, turns it off |
+| `SessionEnd` | `worktree-cleanup.sh` | Runs the hook checkout's `scripts/worktree-prune.sh --apply --min-idle 30` and `scripts/checkout-converge.sh --fast` on the current repo. Then, detached, it runs only the prune on each repo in `~/.cache/agent/worktree-repos`. It keeps locked worktrees. `HARNESS_DISABLE_WORKTREE_CLEANUP=1`, or the legacy `CLAUDE_DISABLE_WORKTREE_CLEANUP=1`, turns it off |
 | `Notification` | Inline `osascript` | Shows a macOS notification on a permission or idle prompt |
 
 ## Bypass variables
@@ -115,12 +115,12 @@ A bypass is a deliberate human override, not a tool for the agent. A pull reques
 
 ## The deny list
 
-`permissions.deny` in `settings.json` holds 130 rules:
+`permissions.deny` in `settings.json` holds 131 rules:
 
 | Kind | Count | Examples |
 | --- | --- | --- |
 | `Read(...)` | 46 | `Read(**/.env)`, `Read(~/.ssh/**)`, `Read(**/*.pem)` |
-| `Edit(...)` | 50 | `Edit(**/.env.production)`, `Edit(~/.aws/**)`, `Edit(**/.git/agent-verify-passed)` |
+| `Edit(...)` | 51 | `Edit(**/.env.production)`, `Edit(~/.aws/**)`, `Edit(**/.git/agent-verify-passed)` |
 | `Bash(...)` | 33 | `Bash(rm -rf *)`, `Bash(git push --force *)`, `Bash(git push * main)`, `Bash(gh pr merge *)` |
 | MCP | 1 | `mcp__claude_ai_Atlassian__*` |
 
