@@ -185,7 +185,7 @@ cp templates/local.env.example ~/.agents/local.env
 
 A knowledge base is a folder of Markdown notes, in its own git repo, that explains how several repos work together. Two conventions connect it to the hooks:
 
-- `repos/<repo>.md` describes one repo and is named after the repo's folder. A repo without a note is not checked.
+- `repos/<repo>.md` describes one repo and is named after the repo's folder. A repo without a note is not checked, and neither is the knowledge base itself.
 - A note cites a file as `<repo>/<path>`, so the gate can list the notes a change may affect.
 
 | Variable | Default | Sets |

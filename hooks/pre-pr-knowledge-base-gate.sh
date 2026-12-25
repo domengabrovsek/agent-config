@@ -28,6 +28,8 @@ git_args_ask_help && exit 0
 
 DIR=$GIT_REPO_DIR
 NOTE=$(kb_repo_note "$DIR") || exit 0
+# A PR to the knowledge base is itself the note change.
+kb_is_own_repo "$DIR" && exit 0
 RECORD=$(kb_record_file "$DIR") || exit 0
 BRANCH=$(git -C "$DIR" branch --show-current 2>/dev/null)
 [ -n "$BRANCH" ] && [ "$(head -1 "$RECORD" 2>/dev/null)" = "$BRANCH" ] && exit 0

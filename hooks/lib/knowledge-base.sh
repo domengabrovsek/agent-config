@@ -25,6 +25,14 @@ kb_repo_note() {
   [ -f "$note" ] && printf '%s\n' "$note"
 }
 
+# kb_is_own_repo <dir>: succeeds in the knowledge base's own checkout or worktree.
+kb_is_own_repo() {
+  local a b
+  a=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  b=$(git -C "$KNOWLEDGE_BASE_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  [ "$a" -ef "$b" ]
+}
+
 # kb_citing_notes <dir>: prints the notes that cite a file this branch changes,
 # written in a note as <repo>/<path>.
 kb_citing_notes() {
