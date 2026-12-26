@@ -240,6 +240,19 @@ else
   echo "    got: $OUT" >&2; fail "an origin/HEAD fixture converges through the primary path"
 fi
 
+# origin/HEAD wins over the main, master, trunk fallback list.
+REPO=$(make_repo other-default)
+git -C "$REPO" checkout -q -b develop
+git -C "$REPO" push -q origin develop
+git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/develop
+git -C "$REPO" checkout -q -b feat/x
+OUT=$(run_conv "$REPO")
+if branch_is "$REPO" develop; then
+  pass "a default branch outside the fallback list is found"
+else
+  echo "    got: $OUT" >&2; fail "a default branch outside the fallback list is found"
+fi
+
 echo ""
 echo "$PASSED passed; $FAILED failed"
 [ "$FAILED" -eq 0 ]
