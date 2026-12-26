@@ -62,9 +62,10 @@ resolve_main() {
 default_branch() {
   local d
   d=$(git -C "$1" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
+  d=${d#origin/}
   if [ -n "$d" ] \
     && git -C "$1" rev-parse --verify --quiet "refs/remotes/origin/$d" >/dev/null 2>&1; then
-    printf '%s\n' "${d#origin/}"; return
+    printf '%s\n' "$d"; return
   fi
   for cand in main master trunk; do
     git -C "$1" rev-parse --verify --quiet "refs/remotes/origin/$cand" >/dev/null 2>&1 \
