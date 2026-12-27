@@ -110,7 +110,7 @@ export const register: Register = on => {
           <Text color="error" wrap="truncate-end">{current.message}</Text>
         </Box>
       ) : (
-        <Box marginTop={1} paddingX={1} gap={2} backgroundColor={BAR_COLOR}>
+        <Box paddingX={1} gap={2} backgroundColor={BAR_COLOR}>
           <Box flexGrow={1} flexShrink={1}>
             <Text color={BAR_TEXT} bold wrap="truncate-end">▸ {current.summary}</Text>
           </Box>
@@ -123,7 +123,7 @@ export const register: Register = on => {
       )
 
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="column" marginTop={1}>
         {row}
         {beneath}
       </Box>
