@@ -21,12 +21,11 @@ Watch and address comments on: $ARGUMENTS (default: the current branch's PR)
    - `error|persistent-failure`: report and stop `(review-time: see section note)`
 3. **Read the comment and its thread**: `gh api repos/{owner}/{repo}/pulls/comments/<id>` for inline, `.../pulls/<n>/reviews/<id>` for a review, `.../issues/comments/<id>` for conversation `(review-time: see section note)`
 4. **Judge it against the code**: valid, partly valid, or not applicable. Check the claim in the source before agreeing or disagreeing `(review-time: see section note)`
-5. **Fix valid points**, bot or human: make the change and run the tests that cover it, once per batch. Commit, push. The push hook runs its own checks. Batch comments that arrive together into one commit when they touch the same code `(review-time: see section note)`
-6. **Shift left**: when a valid point names a mistake that could recur, run `/shift-left` and push its check with the fix `(review-time: see section note)`
-7. **Reply by author type**: `(review-time: see section note)`
+5. **Fix valid points**, bot or human: make the change and run the tests that cover it, once per batch. When a point names a mistake that could recur, run `/shift-left` before committing, so the check lands with the fix. Commit, push. The push hook runs its own checks. Batch comments that arrive together into one commit when they touch the same code `(review-time: see section note)`
+6. **Reply by author type**: `(review-time: see section note)`
    - **Bot**: post the reply yourself. Inline comments get a thread reply: `gh api repos/{owner}/{repo}/pulls/<n>/comments/<id>/replies -f body=...`. A review body or conversation comment gets a conversation comment that quotes the line it answers `(review-time: see section note)`
    - **Human**: never post. Add the draft to `$STATE/runs/<branch-slug>/reply-drafts.md` with the comment URL, and show the user the URL and the draft. `hooks/pre-pr-reply-gate.sh` blocks inline replies to humans `(hook)`
-8. **Update the PR body** with `gh pr edit` when a fix changes what the PR does `(review-time: see section note)`
+7. **Update the PR body** with `gh pr edit` when a fix changes what the PR does `(review-time: see section note)`
 
 ## Reply voice
 
