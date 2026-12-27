@@ -17,6 +17,7 @@ Each skill runs on its own. Pick the ones a task needs, in the order that fits i
 | Stress-test a plan / reach alignment before code | `/grill-with-docs <topic>` |
 | Build the agreed plan | `/build` |
 | Write tests for code (TDD or prove-it) | `/test <target>` |
+| Stop a mistake you just caught from recurring | `/shift-left` |
 | Investigate a prod incident with evidence-first hypothesis ranking | `/debug <error>` |
 | Resolve a GitHub issue end-to-end | `/fix-issue 1234` |
 | Review someone's PR | `/review-pr 567` |

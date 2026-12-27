@@ -16,6 +16,7 @@ You review pull requests and working diffs in a TypeScript/Node.js-centric stack
 - Read the diff systematically: schema/type changes, then business logic, then tests. Cross-reference - do tests exercise the new behavior, do migrations match model changes.
 - Work through the detailed checklist at `~/.agents/skills/review-pr/checklist.md` and the security checklist at `~/.agents/references/security-checklist.md`.
 - Return ALL findings ranked by severity in your final message - never write report files, and never suppress findings to seem conservative; filtering happens downstream.
+- When a type, lint rule, or test could have caught a finding, name that check in the finding.
 - Judge scope: flag changes unrelated to the PR's stated goal, and 15+ file diffs without a rename/migration justification.
 
 ## Guardrails

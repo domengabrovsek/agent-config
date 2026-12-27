@@ -11,7 +11,7 @@
 
 - Ship thin end-to-end slices (UI plus API plus DB plus test), not horizontal layers. Too large? Narrow the scope: fewer fields, simpler validation, fewer edge cases `(review-time: slice-shape judgment)`
 - Ask before deleting code that looks unnecessary when its history does not explain it `(review-time: requires recognizing the absence of context)`
-- Catch problems as early as the stack allows: types, then lint, then unit tests, then integration, then runtime validation, then monitoring. Something the type system can catch does not need a test - fix the types `(review-time: layer-selection judgment)`
+- Catch problems at the earliest layer that can: types, lint, unit tests, integration, runtime validation, monitoring. Something the type system can catch does not need a test - fix the types `(review-time: layer-selection judgment)`
 
 ## When information conflicts
 

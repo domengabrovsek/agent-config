@@ -46,6 +46,7 @@ Test the top candidate first. If two are tied, run the cheapest check that separ
 
 - Smallest change that fixes the root cause first, per AGENTS.md. State the change before applying it. `(review-time: see section note)`
 - Add a regression test that reproduces the original failure and now passes - only at a correct seam that exercises the real bug pattern; if no such seam exists, that itself is the finding, note it and hand off to `/improve-codebase-architecture`. `(review-time: see section note)`
+- When the same mistake could occur elsewhere in the code, run `/shift-left`. The regression test covers this instance, and the check covers the class. `(review-time: see section note)`
 - Remove all temporary instrumentation before committing - tag every debug log with a unique prefix like `[DEBUG-a4f2]` when you add it, so cleanup is a single grep. `(review-time: see section note)`
 - Run `/verify-done` (lint + typecheck + test + build). `(review-time: see section note)`
 - Commit on a feature branch with a conventional message that names the root cause. `(review-time: see section note)`
