@@ -95,7 +95,7 @@ test('a failed call keeps the last summary and says it failed', async ($, on) =>
   await settle()
 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: 'Write Session Focus Mod' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Write Session Focus Mod/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /update failed: api-error/ })).toBeDefined()
   await ui.unmount()
 })
@@ -143,8 +143,21 @@ test('the summary takes one row above what the plugins beneath draw', async ($, 
   const band = await ui.drawn()
   const rows = band.type === 'Box' ? (band.children ?? []) : []
   expect(rows).toHaveLength(2)
-  expect(await ui.find({ type: 'Text', text: 'Compact Focus Band' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Compact Focus Band/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'beneath' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the label sits on a filled bar', async ($, on) => {
+  engine(on)
+  on('model.complete', () => ({ value: { isAnswered: true, text: 'Color The Label', usage: USAGE } }))
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.prompt.submit(submit('make the label stand out'))
+  await settle()
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(JSON.stringify(await ui.drawn())).toContain('"backgroundColor":"#ff79c6"')
   await ui.unmount()
 })
 
@@ -157,7 +170,7 @@ test('a survey hides the band', async ($, on) => {
   await settle()
 
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, hasSurvey: true }, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: 'Compact Focus Band' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /Compact Focus Band/ })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -233,7 +246,7 @@ test('a failed herdr report still shows the new label', async ($, on) => {
   await settle()
 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: 'Herdr Report Fails' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Herdr Report Fails/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /update failed/ })).toBeUndefined()
   await ui.unmount()
 })
