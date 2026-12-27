@@ -6,6 +6,10 @@ import type { Focus } from '../types'
 const KEEP = 6
 const PROMPT_CHARS = 400
 
+/* Dracula pink, which nothing else in Claude Code, pr-band or herdr fills a row with. */
+const BAR_COLOR = '#ff79c6'
+const BAR_TEXT = '#282a36'
+
 /* $.state lives as long as the process, and /clear keeps the process,
    so the prompts and summary carry over into the cleared conversation. */
 const prompts = atom({ plugin: 'session-focus', key: 'prompts' } as const, [] as string[], { shape: 'prompts-1' })
@@ -106,15 +110,12 @@ export const register: Register = on => {
           <Text color="error" wrap="truncate-end">{current.message}</Text>
         </Box>
       ) : (
-        <Box paddingX={1} gap={2}>
+        <Box paddingX={1} gap={2} backgroundColor={BAR_COLOR}>
           <Box flexGrow={1} flexShrink={1}>
-            <Text wrap="truncate-end">
-              <Text color="suggestion">▸ </Text>
-              <Text bold>{current.summary}</Text>
-            </Text>
+            <Text color={BAR_TEXT} bold wrap="truncate-end">▸ {current.summary}</Text>
           </Box>
           <Box flexShrink={0}>
-            <Text dimColor>
+            <Text color={BAR_TEXT}>
               {current.error ? `update failed: ${current.error} · ` : ''}↻ {clockTime(current.updatedAt)}
             </Text>
           </Box>
@@ -122,7 +123,7 @@ export const register: Register = on => {
       )
 
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="column" marginTop={1}>
         {row}
         {beneath}
       </Box>
