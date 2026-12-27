@@ -83,14 +83,13 @@ The historical `.claude/state/` path is shared workflow state for every host. Do
 - Use the repository's formatter, linter, type checker, tests, and build commands. Discover the actual CI checks rather than guessing.
 - Add tests for new behavior and bug fixes at the closest useful behavior boundary. Keep tests alongside the increment they verify.
 - Test each change with the tests that cover it, once. Skip benchmarks, before-and-after comparisons, and repeat runs of passing checks unless the user or a gate asks.
+- When the user or a reviewer catches your mistake, fix it, then use `shift-left` to add the check that should have caught it.
 - For a migration, a hard-to-reproduce bug, or another risky change, check as much as the risk needs.
 - Update existing documentation when the implemented behavior it describes changes. Do not document planned or speculative behavior as if it already exists.
 - Never create an ADR unless asked. `/document adr` is the only creation path.
 - Outside `/document`, never create a README or other doc unless asked.
 - Before changing or removing an unfamiliar construct, use history and `git blame` to understand why it exists.
 - Never trade away error handling, type safety, tests, or configuration boundaries for speed.
-
-Load `rulebook` whenever the task needs detailed language, test, database, infrastructure, comment, diagram, rule-authoring, or Git standards.
 
 ## Safety
 
