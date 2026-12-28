@@ -22,7 +22,7 @@ Spawn three `general-purpose` teammates in one message, so the sources load in p
 - `gh api "notifications?all=true&since=<iso>" --paginate`, kept to repos under `github_owners`. Group by PR or issue, and use `reason` for the tag: `review_requested`, `mention`, and `assign` are `waiting`; `author` is `mine`.
 - `gh search prs --review-requested=@me --state=open --owner=<owner>` for reviews still open, whenever they were requested.
 - `gh search prs --author=@me --updated=">=<date>" --owner=<owner>`. For each, report merges, new reviews, and failed checks from `gh pr view <url> --json state,mergedAt,reviews,statusCheckRollup`.
-- When `gitlab_checkout` is set: `glab mr list --reviewer=@me` and `glab mr list --author=@me`, run from that directory. Keep MRs updated since the start.
+- When `gitlab_checkout` is set, run from that directory: `glab mr list --reviewer=@me` for every open MR waiting on the user's review, whenever requested, each tagged `waiting`. Then `glab mr list --author=@me --all`, kept to MRs updated since the start and tagged `mine`.
 - When `jira_base_url` is set: `acli jira workitem search --jql "updated >= '<yyyy-MM-dd HH:mm>' AND (assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())" --json --limit 50`. Report status changes and new comments. Tickets newly assigned to the user are `waiting`. Link as `<jira_base_url>/browse/<KEY>`.
 
 ### Slack
