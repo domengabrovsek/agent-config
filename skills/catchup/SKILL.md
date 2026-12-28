@@ -11,7 +11,7 @@ Tell the user what they missed since a point in time: what waits on them first, 
 ## Inputs
 
 - **Window start.** `$ARGUMENTS` holds it as `12h`, `3d`, or a date such as `2026-12-20`. With no argument, start at 00:00 local time on the previous working day, so a Monday run starts on Friday. Print the resolved start before fetching.
-- **Config.** Read `~/.config/catchup/config.json`. It lists `slack_channels` (name and ID), `github_owners`, `gitlab_checkout` (a local GitLab clone, or absent to skip GitLab), and `jira_base_url` (absent to skip Jira). Missing file? Ask the user for these, write the file, then continue. The file lives outside the repo because these values are private to the user's workspace.
+- **Config.** Read `~/.config/catchup/config.json`. It lists `slack_channels` (name and ID), `github_owners`, `gitlab_host` (such as `gitlab.com`, or absent to skip GitLab), and `jira_base_url` (absent to skip Jira). Missing file? Ask the user for these, write the file, then continue. The file lives outside the repo because these values are private to the user's workspace.
 
 ## Fetch
 
@@ -22,7 +22,7 @@ Spawn three `general-purpose` teammates in one message, so the sources load in p
 - `gh api "notifications?all=true&since=<iso>" --paginate`, kept to repos under `github_owners`. Group by PR or issue, and use `reason` for the tag: `review_requested`, `mention`, and `assign` are `waiting`; `author` is `mine`.
 - `gh search prs --review-requested=@me --state=open --owner=<owner>` for reviews still open, whenever they were requested.
 - `gh search prs --author=@me --updated=">=<date>" --owner=<owner>`. For each, report merges, new reviews, and failed checks from `gh pr view <url> --json state,mergedAt,reviews,statusCheckRollup`.
-- When `gitlab_checkout` is set, run from that directory: `glab mr list --reviewer=@me` for every open MR waiting on the user's review, whenever requested, each tagged `waiting`. Then `glab mr list --author=@me --all`, kept to MRs updated since the start and tagged `mine`.
+- When `gitlab_host` is set, query across every project on that host. Get the username from `glab api --hostname <host> user`. Then `glab api --hostname <host> "merge_requests?scope=all&state=opened&reviewer_username=<user>"` for every open MR waiting on the user's review, whenever requested, each tagged `waiting`. Then `glab api --hostname <host> "merge_requests?scope=all&author_username=<user>&updated_after=<iso>"` for the user's own MRs, tagged `mine`.
 - When `jira_base_url` is set: `acli jira workitem search --jql "updated >= '<yyyy-MM-dd HH:mm>' AND (assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())" --json --limit 50`. Report status changes and new comments. Tickets newly assigned to the user are `waiting`. Link as `<jira_base_url>/browse/<KEY>`.
 
 ### Slack
