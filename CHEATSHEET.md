@@ -28,6 +28,7 @@ Each skill runs on its own. Pick the ones a task needs, in the order that fits i
 | Cut a release | `/release` |
 | Make a diagram (drawio) | `/diagram <topic>` |
 | Save the session's work as a diary entry | `/summarize` |
+| See what you missed while away (GitHub, GitLab, Jira, Slack, calendar) | `/catchup [3d]` |
 | Refresh a library's API docs (React, Prisma, Next.js, etc.) | mention the library by name; `rules/context7.md` sends the agent to the `ctx7` CLI. Claude Code loads that rule in every session, and Codex and Pi load it through `rulebook` |
 | Break a plan/PRD into independently-grabbable tracker issues | `/to-issues` |
 | Find architectural deepening opportunities in a codebase | `/improve-codebase-architecture` |
@@ -59,7 +60,7 @@ Some skills enforce a discipline plain English would skip. Use the slash when yo
 
 ## Skills that fire on their own
 
-Every skill except `/deliver`, `/wayfinder`, and `/wait-what` can start on its own when your request matches its description. Those three start only when you type them. These four fire most often without being named:
+Every skill except `/deliver`, `/wayfinder`, `/wait-what`, and `/catchup` can start on its own when your request matches its description. Those four start only when you type them. The skills below fire most often without being named:
 
 - `rulebook` - loads the detailed standards a task needs from `rules/`
 - `write-plain` - fires on prose work: docs, ADRs, specs, PR bodies

@@ -1,12 +1,12 @@
 # Skills
 
-A skill is a `skills/<name>/SKILL.md` file whose `description` says when to use it. The model loads a skill when a request matches that description, and three skills start only when you type them. This doc explains how skills load and what each one does. To find the skill for a task, use the [cheatsheet](../CHEATSHEET.md).
+A skill is a `skills/<name>/SKILL.md` file whose `description` says when to use it. The model loads a skill when a request matches that description, and four skills start only when you type them. This doc explains how skills load and what each one does. To find the skill for a task, use the [cheatsheet](../CHEATSHEET.md).
 
 ## How skills load
 
 - Every host reads `skills/` through `~/.agents/skills`. Claude Code also reads it through `~/.claude/skills`, and `package.json` declares it for Pi.
 - A **model-invoked** skill carries trigger phrases in its description, so the model enters it without being asked. 36 skills work this way.
-- A **user-invoked** skill sets `disable-model-invocation: true`, so only a typed `/name` starts it. `deliver`, `wayfinder`, and `wait-what` work this way. The first two start long runs, which should start only when you ask. `wait-what` says the last reply did not land, which only you can judge.
+- A **user-invoked** skill sets `disable-model-invocation: true`, so only a typed `/name` starts it. `deliver`, `wayfinder`, `wait-what`, and `catchup` work this way. The first two start long runs, which should start only when you ask. `wait-what` says the last reply did not land, which only you can judge. `catchup` reads several services at once, which only pays off when you have been away.
 - Shared skills use Claude Code notation: `/name`, `$ARGUMENTS`, `Agent`, and `SendMessage`. `AGENTS.md` maps each one to the equivalent on Codex and Pi.
 - A skill adapted from an upstream repo names its source, usually in a `> Source:` line. The copies drift from upstream on purpose, and re-syncing is manual.
 
@@ -80,6 +80,7 @@ Rows marked **user** start only when you type them.
 | Skill | Starts | Does |
 | --- | --- | --- |
 | `summarize` | model | Writes a session diary, then prunes merged worktrees |
+| `catchup` | **user** | Summarizes what you missed on GitHub, GitLab, Jira, Slack, and your calendar since a given time, read only |
 | `handoff` | model | Compacts the conversation into a doc a fresh session can pick up |
 | `wait-what` | **user** | Restates the last reply in simpler terms |
 | `worktree` | model | Creates a worktree under `.claude/worktrees/` for the current task and switches into it. `--repo <path>` creates it in another repo |
