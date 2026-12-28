@@ -29,7 +29,7 @@ Spawn three `general-purpose` teammates in one message, so the sources load in p
 
 - Get the user's ID from `slack_read_user_profile`.
 - Mentions: `slack_search_public_and_private` with filters `<@USER_ID> after:<day before the start, yyyy-MM-dd>`, sorted by timestamp, then drop results older than `<unix>`. Slack's `after:` excludes the date it names. Each is `waiting` unless the user already replied in that thread.
-- DMs and group DMs: `slack_list_user_channels` with `types="im,mpim"`, then `slack_read_channel` with `oldest=<unix>` on each. Skip conversations with no new messages. A message to the user with no reply from them is `waiting`.
+- DMs and group DMs: `slack_search_public_and_private` with `channel_types="im,mpim"`, filters `after:<day before the start, yyyy-MM-dd>`, sorted by timestamp and paginated, to find the conversations active since the start. Then `slack_read_channel` with `oldest=<unix>` on at most 20 of them, most recent first, and name the rest under Gaps. A message to the user with no reply from them is `waiting`.
 - Each channel in `slack_channels`: `slack_read_channel` with `oldest=<unix>` and `response_format="concise"`, paginated. Open a thread with `slack_read_thread` only when it has 3 or more replies or names the user. Summarize each channel by topic, not message by message. Decisions, incidents, releases, and open questions directed at the squad come first.
 - Link messages with the permalink the tool returns.
 
