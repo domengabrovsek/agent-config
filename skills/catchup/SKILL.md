@@ -20,10 +20,11 @@ Spawn three `general-purpose` teammates in one message, so the sources load in p
 ### Code and tickets
 
 - `gh api "notifications?all=true&since=<iso>" --paginate`, kept to repos under `github_owners`. Group by PR or issue, and use `reason` for the tag: `review_requested`, `mention`, and `assign` are `waiting`; `author` is `mine`.
+- Run the two searches below once per entry in `github_owners`, each with `--limit 100`. A search that returns exactly 100 goes under Gaps.
 - `gh search prs --review-requested=@me --state=open --owner=<owner>` for reviews still open, whenever they were requested.
 - `gh search prs --author=@me --updated=">=<date>" --owner=<owner>`. For each, report merges, new reviews, and failed checks from `gh pr view <url> --json state,mergedAt,reviews,statusCheckRollup`.
 - When `gitlab_host` is set, query across every project on that host. Get the username from `glab api --hostname <host> user`. Then `glab api --paginate --hostname <host> "merge_requests?scope=all&per_page=100&state=opened&reviewer_username=<user>"` for every open MR waiting on the user's review, whenever requested, each tagged `waiting`. Then `glab api --paginate --hostname <host> "merge_requests?scope=all&per_page=100&author_username=<user>&updated_after=<iso>"` for the user's own MRs, tagged `mine`.
-- When `jira_base_url` is set: `acli jira workitem search --jql "updated >= '<yyyy-MM-dd HH:mm>' AND (assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())" --json --limit 50`. Report status changes and new comments. Tickets newly assigned to the user are `waiting`. Link as `<jira_base_url>/browse/<KEY>`.
+- When `jira_base_url` is set: `acli jira workitem search --jql "updated >= '<yyyy-MM-dd HH:mm>' AND (assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())" --json --paginate`. Report status changes and new comments. Tickets newly assigned to the user are `waiting`. Link as `<jira_base_url>/browse/<KEY>`.
 
 ### Slack
 
