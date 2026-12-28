@@ -1,6 +1,6 @@
 ---
 name: catchup
-description: "Summarizes what happened while the user was away, read-only, from GitHub, GitLab, Jira, Slack, and their calendar and meeting notes. Use when the user types /catchup, says they are back from time off, or asks what they missed. Accepts a window such as 3d, 12h, or a date."
+description: "Summarizes what happened while the user was away, read-only, from GitHub, GitLab, Jira, Slack, and their calendar and meeting notes. Accepts a window such as 3d, 12h, or a date. Use when the user types /catchup."
 disable-model-invocation: true
 ---
 
@@ -11,7 +11,7 @@ Tell the user what they missed since a point in time: what waits on them first, 
 ## Inputs
 
 - **Window start.** `$ARGUMENTS` holds it as `12h`, `3d`, or a date such as `2026-12-20`. With no argument, start at 00:00 local time on the previous working day, so a Monday run starts on Friday. Print the resolved start before fetching.
-- **Config.** Read `~/.config/catchup/config.json`. It lists `slack_channels` (name and ID), `github_owners`, and whether to read `gitlab` and `jira`. Missing file? Ask the user which Slack channels to follow, write the file, then continue. The file lives outside the repo because channel IDs are private to the user's workspace.
+- **Config.** Read `~/.config/catchup/config.json`. It lists `slack_channels` (name and ID), `github_owners`, `gitlab_checkout` (a local GitLab clone, or absent to skip GitLab), and `jira_base_url` (absent to skip Jira). Missing file? Ask the user for these, write the file, then continue. The file lives outside the repo because these values are private to the user's workspace.
 
 ## Fetch
 
@@ -22,13 +22,13 @@ Spawn three `general-purpose` teammates in one message, so the sources load in p
 - `gh api "notifications?all=true&since=<iso>" --paginate`, kept to repos under `github_owners`. Group by PR or issue, and use `reason` for the tag: `review_requested`, `mention`, and `assign` are `waiting`; `author` is `mine`.
 - `gh search prs --review-requested=@me --state=open --owner=<owner>` for reviews still open, whenever they were requested.
 - `gh search prs --author=@me --updated=">=<date>" --owner=<owner>`. For each, report merges, new reviews, and failed checks from `gh pr view <url> --json state,mergedAt,reviews,statusCheckRollup`.
-- When `gitlab` is true: `glab mr list --reviewer=@me` and `glab mr list --author=@me`, run from any GitLab checkout such as `~/dev/addingwell/partner-portal-api`. Keep MRs updated since the start.
-- When `jira` is true: `acli jira workitem search --jql "updated >= '<yyyy-MM-dd HH:mm>' AND (assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())" --json --limit 50`. Report status changes and new comments. Tickets newly assigned to the user are `waiting`. Link as `https://didomi.atlassian.net/browse/<KEY>`.
+- When `gitlab_checkout` is set: `glab mr list --reviewer=@me` and `glab mr list --author=@me`, run from that directory. Keep MRs updated since the start.
+- When `jira_base_url` is set: `acli jira workitem search --jql "updated >= '<yyyy-MM-dd HH:mm>' AND (assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())" --json --limit 50`. Report status changes and new comments. Tickets newly assigned to the user are `waiting`. Link as `<jira_base_url>/browse/<KEY>`.
 
 ### Slack
 
 - Get the user's ID from `slack_read_user_profile`.
-- Mentions: `slack_search_public_and_private` with filters `<@USER_ID> after:<yyyy-MM-dd>`, sorted by timestamp. Each is `waiting` unless the user already replied in that thread.
+- Mentions: `slack_search_public_and_private` with filters `<@USER_ID> after:<day before the start, yyyy-MM-dd>`, sorted by timestamp, then drop results older than `<unix>`. Slack's `after:` excludes the date it names. Each is `waiting` unless the user already replied in that thread.
 - DMs and group DMs: `slack_list_user_channels` with `types="im,mpim"`, then `slack_read_channel` with `oldest=<unix>` on each. Skip conversations with no new messages. A message to the user with no reply from them is `waiting`.
 - Each channel in `slack_channels`: `slack_read_channel` with `oldest=<unix>` and `response_format="concise"`, paginated. Open a thread with `slack_read_thread` only when it has 3 or more replies or names the user. Summarize each channel by topic, not message by message. Decisions, incidents, releases, and open questions directed at the squad come first.
 - Link messages with the permalink the tool returns.
@@ -41,7 +41,7 @@ Spawn three `general-purpose` teammates in one message, so the sources load in p
 
 ## Report
 
-Merge the three digests, remove duplicates (one PR can show up in GitHub notifications and in `#server-side-squad-mr`), and print:
+Merge the three digests, remove duplicates (one PR can show up in GitHub notifications and in a Slack channel where its link was posted), and print:
 
 1. **Waiting on you.** Every `waiting` item, oldest first, one line each with its link.
 2. **Your work.** `mine` items grouped by PR, MR, or ticket.
