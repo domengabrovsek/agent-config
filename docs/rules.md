@@ -58,10 +58,12 @@ Moving a rule to a stronger layer changes its tag and adds the check in the same
 
 | Limit | Value | Counts |
 | --- | --- | --- |
-| Words | 4,100 | `AGENTS.md` plus the nine always-loaded rules |
+| Words | 3,950 | `AGENTS.md` plus the nine always-loaded rules |
 | `(review-time` tags | 100 | The same files |
+| Persona description words | 900 | The `description:` of each `agents/*.md`, which the host lists in every session |
+| Skill description characters | 9,500 | The `description:` of each skill the model can invoke. A host cuts descriptions when its listing is full, and a cut one loses its triggers |
 
-CI runs the script and fails when either limit is passed. Run `./scripts/config-budget.sh` locally to see the per-file word count. When a new rule would pass the limit, give it `paths:` frontmatter, move it into a skill, or back it with a hook. [Contributing](contributing.md#add-a-rule) lists the steps.
+CI runs the script and fails when any limit is passed. Run `./scripts/config-budget.sh` locally to see the per-file word count. When a new rule would pass the limit, give it `paths:` frontmatter, move it into a skill, or back it with a hook. [Contributing](contributing.md#add-a-rule) lists the steps.
 
 ## Where else guidance lives
 

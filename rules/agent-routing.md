@@ -12,24 +12,6 @@ A teammate re-reads its context and reports back, and you then read the report. 
 
 ## Personas
 
-| `subagent_type` | Covers |
-| --- | --- |
-| `Staff Engineer` | Architecture, DDD, module boundaries, system-level design |
-| `Backend Staff Engineer` | Node.js APIs, server logic, data pipelines, caching, rate limiting |
-| `Frontend Staff Engineer` | React, components, CSS, browser, client-side performance |
-| `DevOps Engineer` | CI/CD, Docker, Kubernetes, Terraform, observability, GitOps |
-| `QA Expert` | Test strategy, test architecture, flaky tests, E2E, coverage |
-| `PR Reviewer` | Pull request review, code review |
-| `Cybersecurity Expert` | Security review, OWASP, auth flows, vulnerability assessment |
-| `PostgreSQL Expert` | SQL, indexes, query plans, migrations, schema design |
-| `AWS Expert` | AWS services and infrastructure |
-| `GCP Expert` | GCP services and infrastructure |
-| `Networking Expert` | DNS, TCP, load balancers, CDN, VPN |
-| `ArgoCD Expert` | ArgoCD, ApplicationSet, sync policy, Argo Rollouts |
-| `GDPR Expert` | Privacy, consent, DPIA, PII handling for EU subjects |
-| `GTM Expert` | Google Tag Manager, server-side tagging, GA4, CAPI |
-| `Product Manager` | Feature planning, user stories, success criteria, roadmap |
-| `UX Expert` | Usability, accessibility, WCAG, interaction design |
-| `Spec Verifier` | Checking an implementation against its spec's acceptance criteria before a PR |
+The host lists each persona with a description of what it covers. On a host that lists none, print them with `grep -h '^name:\|^description:' ~/.agents/agents/*.md`.
 
 A change that touches authentication, secrets, user input, or outbound requests gets a `Cybersecurity Expert` review before its PR opens. A change that handles personal data of EU subjects also gets a `GDPR Expert` review `(review-time: classifying a change as security-sensitive needs judgment)`
