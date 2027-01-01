@@ -20,6 +20,7 @@ import registerBridge, {
   buildSessionEndPayload,
   buildSessionStartPayload,
   claimBridge,
+  DISPATCH_TIMEOUT_MS,
   interpretDispatch,
   parseActiveAgent,
   releaseBridge,
@@ -365,6 +366,28 @@ describe('session events through the dispatcher', () => {
     const next = registerFake();
     assert.ok(next.has('session_start') && next.has('tool_call'));
   });
+});
+
+describe('the dispatcher timeout against settings.json', () => {
+  interface RegistryHook {
+    command: string;
+    timeout?: number;
+  }
+  const registry: { hooks: Record<string, { hooks: RegistryHook[] }[]> } = JSON.parse(
+    readFileSync(join(REPO, 'settings.json'), 'utf8'),
+  );
+
+  for (const [event, groups] of Object.entries(registry.hooks)) {
+    it(`outlasts every ${event} hook run in turn`, () => {
+      // The dispatcher runs a command once per call, so a repeated command counts once.
+      const timeouts = new Map(groups.flatMap((group) => group.hooks).map((hook) => [hook.command, hook.timeout ?? 60]));
+      const total = [...timeouts.values()].reduce((sum, seconds) => sum + seconds, 0);
+      assert.ok(
+        DISPATCH_TIMEOUT_MS >= (total + 30) * 1000,
+        `DISPATCH_TIMEOUT_MS must be at least ${total + 30}s for ${event}`,
+      );
+    });
+  }
 });
 
 describe('Claude-only session hooks in settings.json', () => {

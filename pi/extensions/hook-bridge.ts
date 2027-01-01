@@ -237,9 +237,11 @@ function extractAdditionalContext(stdout: string): { context: string } | undefin
   }
 }
 
-/* Above the largest per-hook timeout in settings.json (pre-push-gate, 600s), so the
- * dispatcher's own per-hook bound fires first and names the slow hook. */
-export const DISPATCH_TIMEOUT_MS = 630_000;
+/* Above the summed hook timeouts of any one event in settings.json, because
+ * the dispatcher runs matching hooks in turn. Its own per-hook bound then fires
+ * first and names the slow hook, and a call whose hooks all finish in time is
+ * never cut off here. */
+export const DISPATCH_TIMEOUT_MS = 930_000;
 const MAX_CAPTURE_BYTES = 1024 * 1024;
 
 /** Run the dispatcher with the payload on stdin; never rejects. */
