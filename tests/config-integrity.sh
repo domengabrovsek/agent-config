@@ -44,10 +44,10 @@ expect_exit "the current configured filter passes" 0 bash "$allow_repo/scripts/c
 
 # The filter the script prints, minus its `|| cat` fallback, run as git would.
 filter_program() {
-  sed -n "s/^STRIP_FILTER='jq \"\(.*\)\" 2>.*/\1/p" "$PROJECT_DIR/scripts/config-integrity.sh"
+  sed -n "s/^STRIP_FILTER='jq -S \"\(.*\)\" 2>.*/\1/p" "$PROJECT_DIR/scripts/config-integrity.sh"
 }
 strips() {
-  [ "$(printf '%s' "$1" | jq -c "$(filter_program)")" = "$2" ]
+  [ "$(printf '%s' "$1" | jq -cS "$(filter_program)")" = "$2" ]
 }
 
 check "the filter drops autoMode.environment and keeps allow" \
@@ -56,6 +56,15 @@ check "the filter drops an autoMode left empty" \
   strips '{"a":1,"autoMode":{"environment":["h"]}}' '{"a":1}'
 check "the filter drops top-level runtime keys" \
   strips '{"a":1,"feedbackSurveyState":{},"lastChangelogVersion":"1"}' '{"a":1}'
+check "the filter drops Pi's extension changelog versions" \
+  strips '{"a":1,"extensionChangelogVersions":{"x":"1"}}' '{"a":1}'
+check "the filter sorts keys, so a host's key order is not a change" \
+  strips '{"b":{"d":1,"c":2},"a":1}' '{"a":1,"b":{"c":2,"d":1}}'
+
+unsorted_repo=$(repo_with unsorted '{"b":1,"a":2}')
+expect_exit --says "not stored with sorted keys" \
+  "a settings file stored with unsorted keys fails" 1 bash "$unsorted_repo/scripts/config-integrity.sh"
+
 check "the README carries the same filter as the script" \
   grep -qF "$(filter_program)" "$PROJECT_DIR/README.md"
 

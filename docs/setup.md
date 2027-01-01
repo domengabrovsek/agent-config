@@ -131,6 +131,8 @@ Claude Code and Pi write runtime keys into `settings.json`. The two `git config`
 
 The filter strips only `autoMode.environment`, which Claude Code writes. The hand-written `autoMode.allow` rules stay tracked.
 
+The filter also sorts keys. A host rewrites the file in its own key order when a setting changes, such as the model, and sorted keys keep that from showing as a change. `scripts/config-integrity.sh` fails when a settings file is stored unsorted.
+
 One allow rule lets a session act on a task from another of your local sessions, as if you typed it. It covers only `uds:` cross-session messages, never Remote Control, cloud, or bridge sessions. It covers ordinary repo work and never settings edits, production actions, force-pushes, or merges. Deny rules, hooks, and the sandbox still apply to every call.
 
 The filter is per-clone. A clone without it commits whatever the host wrote, including the `autoMode` environment inventory. `scripts/config-integrity.sh` fails the build when that reaches a commit and prints the fix.
