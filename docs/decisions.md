@@ -80,7 +80,7 @@ The design decisions this config still runs on. Each entry states the choice and
 
 - One literal list in `settings.json` blocks the same commands and paths on every host, such as `rm -rf`, force-pushes, and reads of secrets.
 - Literal patterns miss variants such as `rm -fr`, and a `Read` deny never stopped a CLI from reading its own credentials. Only Claude Code's OS sandbox enforces the `Read` denies for every subprocess. See [the sandbox](setup.md#claude-code-sandbox).
-- The sandbox is off by default, and `/sandbox` turns it on for one project. Cost: with it off, a command can read credentials, reach any host, and edit the live config.
+- The sandbox is off by default, and `/sandbox` turns it on for one project. With it on, too much work stopped for a manual step. Changes across repos and work in worktrees hit its write limits most often. Cost: with it off, a command can read credentials, reach any host, and edit the live config.
 - `allowUnsandboxedCommands` is `false`, because under auto mode an escape request may not reach a human. `excludedCommands` holds three entries, and agents cannot write any of the scripts. All three ignore the caller's environment and refuse symlinks.
   - `~/.agents/scripts/gcloud-agent-login.sh nonprod` lets agents refresh their own nonprod token. It takes no arguments from the agent.
   - `~/.agents/scripts/worktree-fill-protected.sh *` takes a worktree path from the agent. It only copies protected files from the main checkout, which agents cannot write, so the content stays the user's. A broad entry such as `docker` stays out, because it could mount any host path and read what the denies protect.
