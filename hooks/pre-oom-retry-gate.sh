@@ -3,8 +3,8 @@
 #
 # post-oom-kill-record.sh and pre-push-gate.sh record each verify, typecheck,
 # build, lint, or test command the kernel killed. While such a record is
-# fresh, six hours, this gate blocks the same command in the same repo on the
-# same host. A host that lacks the memory kills the rerun too, so the message
+# fresh, six hours, this gate blocks the same command in the same package of
+# the same repo on the same host. A host that lacks the memory kills the rerun too, so the message
 # tells the agent to stop and report. It relaxes no other gate: a push or a
 # pull request still needs its own passing run.
 #
@@ -32,11 +32,10 @@ CHECKS=$(oom_checks "$COMMAND")
 # A `cd <dir> &&` prefix moves the command away from the payload cwd.
 DIR=$(resolve_repo_dir "$COMMAND" "$CWD")
 [ -d "$DIR" ] || DIR="$CWD"
-REPO=$(oom_repo "$DIR")
-[ -n "$REPO" ] || exit 0
+oom_place "$DIR" || exit 0
 
 while IFS= read -r CHECK; do
-  if KILLED_AT=$(oom_fresh_kill "$REPO" "$CHECK"); then
+  if KILLED_AT=$(oom_fresh_kill "$CHECK"); then
     oom_block pre-oom-retry-gate SKIP_OOM_RETRY_GATE "$CHECK" "$KILLED_AT"
   fi
 done <<< "$CHECKS"

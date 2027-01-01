@@ -57,14 +57,13 @@ CHECKS=$(oom_checks "$COMMAND")
 DIR=$(resolve_repo_dir "$COMMAND" "$CWD")
 # The cwd after the call may already be the cd target, so a relative cd path resolves twice.
 [ -d "$DIR" ] || DIR="$CWD"
-REPO=$(oom_repo "$DIR")
-[ -n "$REPO" ] || exit 0
+oom_place "$DIR" || exit 0
 
 HEAD_SHA=$(git -C "$DIR" rev-parse HEAD 2>/dev/null)
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 FIRST=""
 while IFS= read -r CHECK; do
-  oom_record "$REPO" "$HEAD_SHA" "$CHECK" "$NOW"
+  oom_record "$HEAD_SHA" "$CHECK" "$NOW"
   [ -n "$FIRST" ] || FIRST="$CHECK"
 done <<< "$CHECKS"
 

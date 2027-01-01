@@ -2,8 +2,8 @@
 # Memory kill records: one JSON line for each check the kernel killed for
 # memory, so a retry on the same host is refused before it runs.
 #
-# A line holds the time, the host, the path of the repo's main checkout, HEAD,
-# and a hash of the normalised command. It never holds the command text, which
+# A line holds the time, the host, the path of the repo's main checkout, the
+# package inside it, HEAD, and a hash of the normalised command. It never holds the command text, which
 # can carry a secret. Location: AGENT_OOM_KILLS, else
 # ~/.cache/agent/oom-kills.jsonl. A record that cannot be written is skipped.
 #
@@ -79,13 +79,33 @@ oom_killed() {
   [[ "$out" =~ $OOM_KILLED_RE ]]
 }
 
-# oom_repo <dir>: prints the resolved path of the main checkout above <dir>,
-# so every worktree of a repo shares its records. Outside a repo it prints the
-# resolved <dir>.
-oom_repo() {
-  local root
-  root=$(hook_repo_root "$1" 2>/dev/null)
-  (cd "${root:-$1}" 2>/dev/null && pwd -P)
+# oom_place <dir>: sets where a check in <dir> runs, for oom_record and
+# oom_fresh_kill. OOM_REPO is the resolved main checkout, so every worktree of
+# a repo shares its records. OOM_DIR is the nearest directory at or above
+# <dir> that holds a package.json, as a path inside the checkout, so a kill in
+# one package of a repo does not refuse the others. It is empty at the top,
+# and in a checkout with no package.json. Outside a repo OOM_REPO is that
+# package directory, else <dir>. Fails when <dir> cannot be entered.
+oom_place() {
+  local dir top pkg="" root
+  OOM_REPO=""
+  OOM_DIR=""
+  dir=$(cd "$1" 2>/dev/null && pwd -P) || return 1
+  top=$dir
+  while :; do
+    [ -n "$pkg" ] || [ ! -f "$top/package.json" ] || pkg=$top
+    if [ -d "$top/.git" ] || [ -f "$top/.git" ]; then break; fi
+    if [ "$top" = / ]; then
+      OOM_REPO=${pkg:-$dir}
+      return 0
+    fi
+    top=$(dirname "$top")
+  done
+  root=$(hook_repo_root "$top" 2>/dev/null)
+  OOM_REPO=$(cd "${root:-$top}" 2>/dev/null && pwd -P) || OOM_REPO=$top
+  pkg=${pkg:-$top}
+  OOM_DIR=${pkg#"$top"}
+  OOM_DIR=${OOM_DIR#/}
 }
 
 # oom_hash: prints the SHA256 digest of stdin, or nothing when no tool
@@ -121,13 +141,14 @@ oom_recent() {
   oom_readable -mmin "-$((OOM_RETRY_WINDOW / 60))"
 }
 
-# oom_record <repo> <head> <check> <time>: adds the line for one killed check
-# and keeps the last 200 lines. The time is UTC, as date -u +%Y-%m-%dT%H:%M:%SZ
-# prints it. The new file replaces the old one by rename.
+# oom_record <head> <check> <time>: adds the line for one killed check at the
+# place oom_place set, and keeps the last 200 lines. The time is UTC, as
+# date -u +%Y-%m-%dT%H:%M:%SZ prints it. The new file replaces the old one by
+# rename.
 oom_record() {
   local cmd tmp
-  cmd=$(printf '%s' "$3" | oom_hash)
-  [ -n "$cmd" ] || return 0
+  cmd=$(printf '%s' "$2" | oom_hash)
+  [ -n "$cmd" ] && [ -n "$OOM_REPO" ] || return 0
   (
     umask 077
     mkdir -p "$(dirname "$OOM_FILE")" || exit 0
@@ -140,8 +161,9 @@ oom_record() {
     if oom_readable; then
       tail -n 199 "$OOM_FILE" | tail -c "$((OOM_MAX_BYTES / 2))" > "$tmp"
     fi
-    if jq -nc --arg ts "$4" --arg host "$(oom_host)" --arg repo "$1" --arg head "$2" --arg cmd "$cmd" \
-      '{ts: $ts, host: $host, repo: $repo, head: $head, cmd: $cmd}' >> "$tmp"; then
+    if jq -nc --arg ts "$3" --arg host "$(oom_host)" --arg repo "$OOM_REPO" --arg dir "$OOM_DIR" \
+      --arg head "$1" --arg cmd "$cmd" \
+      '{ts: $ts, host: $host, repo: $repo, dir: $dir, head: $head, cmd: $cmd}' >> "$tmp"; then
       mv -f "$tmp" "$OOM_FILE"
     fi
     rm -f "$tmp"
@@ -149,20 +171,20 @@ oom_record() {
   return 0
 }
 
-# oom_fresh_kill <repo> <check>: prints the time of the latest kill of <check>
-# in <repo> on this host within the window, and fails when there is none. It
-# skips a line that is not a record, and a record whose time has any other
-# form, so no other text from the file reaches a message.
+# oom_fresh_kill <check>: prints the time of the latest kill of <check> on
+# this host, at the place oom_place set, within the window. It fails when
+# there is none. It skips a line that is not a record, and a record whose time
+# has any other form, so no other text from the file reaches a message.
 oom_fresh_kill() {
   local cmd ts
   oom_recent || return 1
-  cmd=$(printf '%s' "$2" | oom_hash)
-  [ -n "$cmd" ] || return 1
+  cmd=$(printf '%s' "$1" | oom_hash)
+  [ -n "$cmd" ] && [ -n "$OOM_REPO" ] || return 1
   ts=$(tail -c "$OOM_MAX_BYTES" "$OOM_FILE" 2>/dev/null | jq -rR \
-    --arg host "$(oom_host)" --arg repo "$1" --arg cmd "$cmd" --arg form "$OOM_TIME_RE" \
-    --argjson window "$OOM_RETRY_WINDOW" '
+    --arg host "$(oom_host)" --arg repo "$OOM_REPO" --arg dir "$OOM_DIR" --arg cmd "$cmd" \
+    --arg form "$OOM_TIME_RE" --argjson window "$OOM_RETRY_WINDOW" '
       (try fromjson catch empty) | objects
-      | select(.host == $host and .repo == $repo and .cmd == $cmd)
+      | select(.host == $host and .repo == $repo and (.dir // "") == $dir and .cmd == $cmd)
       | (.ts | strings) as $ts
       # The length check holds whatever a line anchor matches in this jq.
       | select(($ts | length) == 20 and ($ts | test($form)))

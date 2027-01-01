@@ -64,7 +64,7 @@ ago() { jq -nr --argjson s "$1" 'now - $s | strftime("%Y-%m-%dT%H:%M:%SZ")'; }
 # record_line <time> <host> <repo> <check>: a record written by hand.
 record_line() {
   jq -nc --arg ts "$1" --arg host "$2" --arg repo "$3" --arg cmd "$(printf '%s' "$4" | oom_hash)" \
-    '{ts: $ts, host: $host, repo: $repo, head: "", cmd: $cmd}'
+    '{ts: $ts, host: $host, repo: $repo, dir: "", head: "", cmd: $cmd}'
 }
 
 echo "== what is recorded =="
@@ -86,6 +86,7 @@ killed "npm run typecheck --token=hunter2" "$REPO" "$KILLED"
 check "a killed check is recorded" test "$(records)" -eq 1
 check "the hook exits 0 and tells the agent to stop" exited 0 says "for memory at" says "Stop and tell the user"
 eq "$(field repo)" "$REPO" "the record names the repo's main checkout"
+eq "$(field dir)" "" "the record names no package in a repo without one"
 eq "$(field head)" "$HEAD_SHA" "the record names HEAD"
 eq "$(field host)" "$(oom_host)" "the record names the host"
 check "the record has a UTC time" grep -qE '"ts":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z"' "$KILLS"
@@ -150,6 +151,29 @@ check "a record inside the window refuses" exited 2
 record_line "$(ago 60)" "another-host" "$REPO" "npm run typecheck" > "$KILLS"
 retry "npm run typecheck" "$REPO"
 check "a record from another host does not refuse" exited 0
+
+echo
+echo "== packages of one repo =="
+MONO="$TEST_ROOT/mono"
+mkdir -p "$MONO/packages/big/src" "$MONO/packages/small"
+echo '{}' > "$MONO/packages/big/package.json"
+echo '{}' > "$MONO/packages/small/package.json"
+make_repo "$MONO"
+git -C "$MONO" worktree add -q "$TEST_ROOT/mono-wt" -b mono-side
+rm -f "$KILLS"
+killed "npm run typecheck" "$MONO/packages/big" "$KILLED"
+eq "$(field repo)" "$MONO" "a kill in a package names the repo"
+eq "$(field dir)" "packages/big" "and the package"
+retry "npm run typecheck" "$MONO/packages/big"
+check "the check is refused in the package it was killed in" exited 2
+retry "npm run typecheck" "$MONO/packages/big/src"
+check "and in a directory inside that package" exited 2
+retry "npm run typecheck" "$TEST_ROOT/mono-wt/packages/big"
+check "and in the same package of a worktree" exited 2
+retry "npm run typecheck" "$MONO/packages/small"
+check "another package of the repo is not refused" exited 0
+retry "npm run typecheck" "$MONO"
+check "nor is the repo root" exited 0
 
 echo
 echo "== a record file the agent can write =="

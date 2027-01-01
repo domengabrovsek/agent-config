@@ -58,7 +58,7 @@ These run before the tool call and can block it. The rows follow registry order.
 | --- | --- | --- | --- |
 | `deny-gate.sh` | Bash, Write, Edit, MCP tools | A command names a denied path, an edit targets one, or an MCP tool is denied. It applies `Bash` rules on every host, after normalizing each segment, as [the deny list](#the-deny-list) describes | None |
 | `pre-excluded-command-gate.sh` | Bash calls that run `gcloud-agent-login.sh`, `worktree-fill-protected.sh`, or `drawio-export.sh` | The call is not the exact `excludedCommands` form, for example after a pipe, redirect, `cd`, or chain. With the sandbox on, Claude Code would keep it sandboxed, so the script would fail. It prints the exact form | `SKIP_EXCLUDED_COMMAND_GATE` |
-| `pre-oom-retry-gate.sh` | Every Bash call, once the host has a [memory kill](#memory-kills) record from the last six hours | The call runs a check that this host killed for memory, in the same repo. The message tells the agent to stop and report | `SKIP_OOM_RETRY_GATE` |
+| `pre-oom-retry-gate.sh` | Every Bash call, once the host has a [memory kill](#memory-kills) record from the last six hours | The call runs a check that this host killed for memory, in the same package of the same repo. The message tells the agent to stop and report | `SKIP_OOM_RETRY_GATE` |
 | `pre-outbound-email-scrub.sh` | WebFetch URLs, WebSearch queries, and Bash commands that name a URL or a network client such as `curl`, `wget`, or `gh` | Codex and Pi: the call carries an email address. Claude Code never blocks: it returns `updatedInput` with each address replaced by `redacted@example.invalid`. Noreply addresses, example domains, `git@host:` remotes, the login of the requested URL unless curl sends the request through a proxy, `--connect-to`, or `--resolve`, ssh-family targets, and local git steps without a URL or a server subcommand such as `push` pass. A literal `curl -u <email>:<token>` is scrubbed, so pass that login through a variable | `SKIP_EMAIL_SCRUB` |
 | `pre-git-state-refresh.sh` | `git push` and `git commit`, also through `git -C <dir>`, and `gh pr` `edit`, `comment`, `merge`, `close`, `ready`, `review`; not `gh pr create` | Never. It adds a `[pr-state]` line with the branch's PR state | `SKIP_PR_STATE_REFRESH` |
 | `pre-pr-test-gate.sh` | `gh pr create`, `gh pr ready` | The title is not conventional, or HEAD has no passing verify run | `SKIP_PR_TEST_GATE` |
@@ -150,7 +150,7 @@ A host with too little memory kills a large check, such as `tsc --noEmit` under 
 
 - `post-oom-kill-record.sh` records a killed Bash call. A kill is exit code 137, or a failed call whose last output line is `Killed` alone. A call that Claude Code timed out or interrupted leaves no record.
 - `pre-push-gate.sh` records a kill of a check it runs itself, and the push stays blocked.
-- `pre-oom-retry-gate.sh` and `pre-push-gate.sh` then refuse that command in the same repo on the same host for six hours.
+- `pre-oom-retry-gate.sh` and `pre-push-gate.sh` then refuse that command in the same package of the same repo on the same host for six hours.
 
 The refusal says when the host killed the command. It tells the agent not to retry or look for another way, to stop and tell the user, and to run the command on a host with more memory.
 
@@ -161,12 +161,14 @@ Each kill adds one JSON line to `~/.cache/agent/oom-kills.jsonl`, and a write ke
 | `ts` | The UTC time of the kill |
 | `host` | The host name |
 | `repo` | The path of the repo's main checkout, so every worktree shares the record |
+| `dir` | The package the command ran in: the nearest directory at or above it with a `package.json`, as a path inside the checkout. Empty at the top of the repo |
 | `head` | HEAD of the checkout the command ran in |
 | `cmd` | A hash of the normalised command |
 
 - Only a command that names a verify, typecheck, build, compile, lint, check, validate, or test step is recorded.
 - The command is normalised before it is hashed, so `CI=true npm --silent run typecheck 2>&1 | tail` matches `npm run typecheck`. Leading `VAR=value` words, wrappers such as `env`, `timeout`, and `npx`, a directory on the program name, redirections, and `--silent` are dropped. Each part of a chain or pipe is compared on its own.
 - A different command, such as `npm run verify` after a killed `npm run typecheck`, is not refused, even when it runs the same tool.
+- A kill in one package of a repo does not refuse the same command in another package. A directory inside the package counts as the package.
 - A line never holds the command text, which can carry a secret.
 - A killed chain such as `npm run lint && npm run build` records every check in it, because the failed call's result does not say which one was running.
 - A record can only refuse a run. No gate reads it as a pass, so an agent that edits or deletes the file gains one more killed run and nothing else.
