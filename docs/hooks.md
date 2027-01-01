@@ -58,12 +58,13 @@ These run before the tool call and can block it. The rows follow registry order.
 | --- | --- | --- | --- |
 | `deny-gate.sh` | Bash, Write, Edit, MCP tools | A command names a denied path, an edit targets one, or an MCP tool is denied. It applies `Bash` rules on every host, after normalizing each segment, as [the deny list](#the-deny-list) describes | None |
 | `pre-excluded-command-gate.sh` | Bash calls that run `gcloud-agent-login.sh`, `worktree-fill-protected.sh`, or `drawio-export.sh` | The call is not the exact `excludedCommands` form, for example after a pipe, redirect, `cd`, or chain. With the sandbox on, Claude Code would keep it sandboxed, so the script would fail. It prints the exact form | `SKIP_EXCLUDED_COMMAND_GATE` |
+| `pre-oom-retry-gate.sh` | Every Bash call, once the host has a [memory kill](#memory-kills) record from the last six hours | The call runs a check that this host killed for memory, in the same repo. The message tells the agent to stop and report | `SKIP_OOM_RETRY_GATE` |
 | `pre-outbound-email-scrub.sh` | WebFetch URLs, WebSearch queries, and Bash commands that name a URL or a network client such as `curl`, `wget`, or `gh` | Codex and Pi: the call carries an email address. Claude Code never blocks: it returns `updatedInput` with each address replaced by `redacted@example.invalid`. Noreply addresses, example domains, `git@host:` remotes, the login of the requested URL unless curl sends the request through a proxy, `--connect-to`, or `--resolve`, ssh-family targets, and local git steps without a URL or a server subcommand such as `push` pass. A literal `curl -u <email>:<token>` is scrubbed, so pass that login through a variable | `SKIP_EMAIL_SCRUB` |
 | `pre-git-state-refresh.sh` | `git push` and `git commit`, also through `git -C <dir>`, and `gh pr` `edit`, `comment`, `merge`, `close`, `ready`, `review`; not `gh pr create` | Never. It adds a `[pr-state]` line with the branch's PR state | `SKIP_PR_STATE_REFRESH` |
 | `pre-pr-test-gate.sh` | `gh pr create`, `gh pr ready` | The title is not conventional, or HEAD has no passing verify run | `SKIP_PR_TEST_GATE` |
 | `pre-pr-evidence-gate.sh` | `gh pr create`, when a spec names the branch | A non-manual acceptance criterion lacks a PASS row at HEAD | `SKIP_EVIDENCE_GATE` |
 | `pre-pr-knowledge-base-gate.sh` | `gh pr create`, when `KNOWLEDGE_BASE_DIR` is set and holds a note for the repo | The branch has no recorded [knowledge base](setup.md#knowledge-base) decision. `KNOWLEDGE_BASE_GATE=warn` adds the message as context instead | `SKIP_KNOWLEDGE_BASE_GATE` |
-| `pre-push-gate.sh` | `git push`, including `git -C <dir> push` | The branch's PR already merged, a repo check fails, the package manager or `node_modules` is missing, `core.hooksPath` names a missing dir, or a changed dependency set grows a new critical audit finding. See below | `SKIP_PUSH_GATE` |
+| `pre-push-gate.sh` | `git push`, including `git -C <dir> push` | The branch's PR already merged, a repo check fails or was killed for memory, the package manager or `node_modules` is missing, `core.hooksPath` names a missing dir, or a changed dependency set grows a new critical audit finding. See below | `SKIP_PUSH_GATE` |
 | `pre-commit-branch-gate.sh` | `git commit`, including `git -C <dir> commit` | The branch is `main` or `master` | `SKIP_COMMIT_BRANCH_GATE` |
 | `pre-commit-msg-gate.sh` | `git commit`, including `git -C <dir> commit` | The command contains a `Co-authored-by` trailer, or the subject is not a conventional commit | `SKIP_COAUTHOR_GATE` for the trailer, `SKIP_CONVENTIONAL_GATE` for the subject |
 | `prose-gate.sh` | `git commit`, including `git -C <dir> commit`, `gh pr create`, `gh pr edit` | The message or body uses a blocked word, curly quotes, or an emoji heading | `SKIP_PROSE_GATE` |
@@ -75,7 +76,7 @@ The commit message gate reads the message from the command. A message passed wit
 
 Two gates defer to the repo they run in:
 
-- `pre-push-gate.sh` first blocks a push of the checked-out branch when `gh` reports its PR as merged. A delete or a push of another branch skips this check. It then steps aside when the repo has its own executable pre-push hook, and runs `verify:fast` when `package.json` declares it. Otherwise it runs each of `lint`, `typecheck`, `knip`, `test`, and `build` that `package.json` declares, then a critical-only **Dependency audit**. The audit runs only when the pushed diff changes a `package.json` or a lockfile, and a failing audit blocks only when the merge-base passes the same audit, so an inherited critical pushes with a notice instead of blocking. An audit that fails without a findings report (tool or network failure) blocks as inconclusive. A branch that introduces the lockfile has no baseline, so its findings count as new. In a Node repo it blocks when the detected npm, pnpm, or yarn is not on `PATH`. In a Terraform dir it runs `terraform fmt -check` and `terraform validate`, and passes when `terraform` is not installed. A dir with neither `package.json` nor `.tf` files passes.
+- `pre-push-gate.sh` first blocks a push of the checked-out branch when `gh` reports its PR as merged. A delete or a push of another branch skips this check. It then steps aside when the repo has its own executable pre-push hook, and runs `verify:fast` when `package.json` declares it. Otherwise it runs each of `lint`, `typecheck`, `knip`, `test`, and `build` that `package.json` declares, then a critical-only **Dependency audit**. The audit runs only when the pushed diff changes a `package.json` or a lockfile, and a failing audit blocks only when the merge-base passes the same audit, so an inherited critical pushes with a notice instead of blocking. An audit that fails without a findings report (tool or network failure) blocks as inconclusive. A branch that introduces the lockfile has no baseline, so its findings count as new. In a Node repo it blocks when the detected npm, pnpm, or yarn is not on `PATH`. In a Terraform dir it runs `terraform fmt -check` and `terraform validate`, and passes when `terraform` is not installed. A dir with neither `package.json` nor `.tf` files passes. When the kernel kills one of its checks for memory, it records the kill and blocks the next push without running that check again, as [memory kills](#memory-kills) describes.
 - `pre-pr-test-gate.sh` reads the `agent-verify-passed` stamp that `post-verify-stamp.sh` writes to the git dir after a successful `npm run verify`. It runs `npm test` only in repos without `verify`.
 
 ## PostToolUse hooks
@@ -92,6 +93,14 @@ These run after a Write or Edit, except `post-pr-open-watch.sh` and `post-verify
 | `post-verify-stamp.sh` | After a foreground `npm run verify` succeeds on a clean tree, writes HEAD to `<git-dir>/agent-verify-passed`. Skips a background run, and any command with a pipe, `;` or `\|\|` that could mask the exit code. A redirected log must go outside the repo or to an ignored path. Also skips a `VAR=value` prefix, `npm_config_*`, `--ignore-scripts`, and a run that moved to the background at the Bash timeout. A skipped `npm run verify` adds a note naming the matched cause | Never | `SKIP_VERIFY_STAMP` |
 
 The prose gate also prints advisories that never block: words to reconsider, sentences over 25 words, and a causal "since".
+
+## PostToolUseFailure hooks
+
+Claude Code runs these after a tool call fails. Codex and Pi send no such event, so the hook runs on Claude Code only.
+
+| Hook | Does | Blocks when | Bypass |
+| --- | --- | --- | --- |
+| `post-oom-kill-record.sh` | After the kernel kills a Bash call that ran a verify, typecheck, build, lint, or test command, writes a [memory kill](#memory-kills) record and tells the agent to stop and report | Never | None |
 
 ## Session hooks
 
@@ -135,6 +144,36 @@ Count blocks per hook:
 jq -r .hook ~/.cache/agent/hook-blocks.jsonl | sort | uniq -c | sort -rn
 ```
 
+## Memory kills
+
+A host with too little memory kills a large check, such as `tsc --noEmit` under a 3 GB limit. The push gate and the PR gate both need a local pass, so an agent would otherwise run the check again and be killed again. Three hooks stop that loop, and neither gate is relaxed:
+
+- `post-oom-kill-record.sh` records a killed Bash call. A kill is exit code 137, or output whose last line ends in `Killed`. A call that Claude Code timed out or interrupted leaves no record.
+- `pre-push-gate.sh` records a kill of a check it runs itself, and the push stays blocked.
+- `pre-oom-retry-gate.sh` and `pre-push-gate.sh` then refuse that command in the same repo on the same host for six hours.
+
+The refusal says when the host killed the command. It tells the agent not to retry or look for another way, to stop and tell the user, and to run the command on a host with more memory.
+
+Each kill adds one JSON line to `~/.cache/agent/oom-kills.jsonl`. `AGENT_OOM_KILLS` names another file.
+
+| Field | Holds |
+| --- | --- |
+| `ts` | The UTC time of the kill |
+| `host` | The host name |
+| `repo` | The path of the repo's main checkout, so every worktree shares the record |
+| `head` | HEAD of the checkout the command ran in |
+| `cmd` | A hash of the normalised command |
+
+- Only a command that names a verify, typecheck, build, compile, lint, check, validate, or test step is recorded.
+- The command is normalised before it is hashed, so `CI=true npm --silent run typecheck 2>&1 | tail` matches `npm run typecheck`. Leading `VAR=value` words, wrappers such as `env`, `timeout`, and `npx`, a directory on the program name, redirections, and `--silent` are dropped. Each part of a chain or pipe is compared on its own.
+- A different command, such as `npm run verify` after a killed `npm run typecheck`, is not refused, even when it runs the same tool.
+- A line never holds the command text, which can carry a secret.
+- A record can only refuse a run. No gate reads it as a pass, so an agent that edits or deletes the file gains one more killed run and nothing else.
+- Exit code 137 means any `SIGKILL`, so a check that someone killed by hand is recorded too.
+- On Codex and Pi only the push gate records a kill. The refusal runs on every host.
+
+To run the check again before the six hours pass, for example after raising the memory limit, delete the file or start the host with `SKIP_OOM_RETRY_GATE=1`. The bypass turns off the refusal only. Kills are still recorded.
+
 ## The deny list
 
 `permissions.deny` in `settings.json` holds 131 rules:
@@ -166,15 +205,16 @@ jq -r .hook ~/.cache/agent/hook-blocks.jsonl | sort | uniq -c | sort -rn
 | `deny-gate.ts` | `deny-gate.sh` | Matches a tool call against the deny list in `settings.json`, and logs a block |
 | `deny-rules.ts` | `deny-gate.ts`, the Pi permission gate | Loads and classifies the `settings.json` deny list, shared with the Pi permission gate |
 | `hook.sh` | Most tool hooks. Not `deny-gate.sh`, which hands the payload to `deny-gate.ts`, or `pre-outbound-email-scrub.sh`, which runs an `@` prefilter before any parse | Reads the payload's command, cwd, and file path with one `jq` call, checks a `SKIP_*` bypass, prints a block with the hook's prefix and bypass hint, and logs it |
-| `block-log.sh` | `hook.sh`, `pre-outbound-email-scrub.sh` | Appends a line to [the block log](#the-block-log) |
-| `resolve-repo.sh` | The git and `gh pr` gates, `post-verify-stamp.sh` | Finds the repo a command targets, because a hook runs in its own cwd. `git_runs` and `gh_runs` match a git or `gh` subcommand by its parsed words, so a `--help` inside a quoted message is not a help call |
+| `block-log.sh` | `hook.sh`, `pre-outbound-email-scrub.sh`, `oom-kill.sh` | Appends a line to [the block log](#the-block-log), and finds a repo's main checkout without running git |
+| `oom-kill.sh` | `pre-oom-retry-gate.sh`, `post-oom-kill-record.sh`, `pre-push-gate.sh` | Normalises a check command, writes and reads the [memory kill](#memory-kills) records, and prints the refusal |
+| `resolve-repo.sh` | The git and `gh pr` gates, `post-verify-stamp.sh`, the memory kill hooks | Finds the repo a command targets, because a hook runs in its own cwd. `git_runs` and `gh_runs` match a git or `gh` subcommand by its parsed words, so a `--help` inside a quoted message is not a help call |
 | `pr-body.sh` | The prose, body, test, and reply gates | Extracts the PR body from a `gh pr` command, and the `body=` field of a `gh api` call |
 | `find-up.sh` | `auto-format.sh`, `post-edit-typecheck.sh`, `post-verify-stamp.sh` | Finds the nearest config, `package.json`, or tool binary above a path, for monorepo workspaces |
 | `package-json.sh` | The per-edit hooks, the push, PR test, and verify stamp hooks | Finds the nearest `package.json` and checks for a declared script |
 | `nvmrc-node.sh` | `agent-shell.sh`, and through `package-json.sh` the format, typecheck, push, and PR test hooks | Puts the node named by the nearest `.nvmrc` first on `PATH`. Hooks inherit the Claude Code process `PATH`, which holds no nvm node, so each hook that runs npm calls it after its `cd` |
 | `commit-msg.sh` | The commit message and prose gates | Extracts the message from a `git commit` command and spots a reused one |
 | `attribution.sh` | The commit message and PR body gates | Finds the AI attribution `rules/git-conventions.md` bans |
-| `context.sh` | The verify stamp, PR watch, and PR state hooks | Prints the JSON that adds text to the model's context |
+| `context.sh` | The verify stamp, PR watch, PR state, and memory kill record hooks | Prints the JSON that adds text to the model's context |
 | `local-env.sh` | `hook.sh`, and each hook that checks a `SKIP_*` variable before it reads the payload | Reads `SKIP_*` and `KNOWLEDGE_BASE_*` from `~/.agents/local.env` without sourcing it |
 | `knowledge-base.sh` | The knowledge base gate, `scripts/knowledge-base.sh` | Finds the repo's note, the notes citing changed files, and the recorded decision |
 | `config-repo.sh` | `config-autoupdate.sh`, `symlink-check.sh` | Finds the config checkout: `AGENT_CONFIG_REPO`, then `CLAUDE_DOTFILES_REPO`, then the target of the config dir's `hooks` link |
@@ -195,7 +235,7 @@ jq -r .hook ~/.cache/agent/hook-blocks.jsonl | sort | uniq -c | sort -rn
 | `tests/agent-shell.sh` | The `CLAUDE_ENV_FILE` preamble: node from `.nvmrc`, the removed aliases, and the `mktemp` shim, in bash and zsh |
 | `tests/pr-ready.sh` | `scripts/pr-ready.sh` and the PR watch hook |
 | `tests/evidence-gate.sh`, `tests/test-lock.sh` | The evidence gate and the test lock |
-| `tests/pre-push-gate.sh`, `tests/resolve-repo.sh` | The push gate, and how hooks find the target repo |
+| `tests/pre-push-gate.sh`, `tests/resolve-repo.sh` | The push gate, including a check killed for memory, and how hooks find the target repo |
 | `tests/outbound-email-scrub.sh` | The email scrub on each tool, its allowed addresses, and the block on Codex and Pi |
 | `tests/post-edit-hooks.sh` | The three per-edit hooks |
 | `tests/symlink-check.sh` | The drift check |
@@ -204,6 +244,7 @@ jq -r .hook ~/.cache/agent/hook-blocks.jsonl | sort | uniq -c | sort -rn
 | `tests/config-repo.sh` | `hooks/lib/config-repo.sh`: override order and the hooks link |
 | `tests/worktree-prune.sh` | `scripts/worktree-prune.sh` with its `--registry` mode, and the `worktree-cleanup.sh` hook that runs both passes |
 | `tests/block-log.sh` | The block log: its fields, what it leaves out, and a log that cannot be written |
+| `tests/oom-retry-gate.sh` | The memory kill record and the retry gate: what counts as a kill, the refusal and its message, other commands, repos, and hosts, a stale record, and a record file the agent wrote |
 | `tests/once.sh` | `hooks/lib/once.sh`: claim dir mode, per-user fallback, fail-open |
 | `tests/herdr-pane-context.sh` | The herdr pane tokens in a checkout, a worktree, a submodule, and a bare repo |
 | `tests/prose-gate.sh` | Prose gate fixtures, plus every tracked Markdown file |
