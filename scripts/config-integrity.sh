@@ -95,11 +95,12 @@ fi
 
 echo
 echo "== filtered files keep sorted keys =="
-# Hosts rewrite these files in their own key order. The filter sorts keys, so a
-# blob stored unsorted shows as modified in every clone that has the filter.
+# Hosts rewrite these files in their own key order. The filter writes sorted
+# keys in jq's layout, so a blob stored any other way shows as modified in
+# every clone that has the filter.
 for f in "${FILTERED_FILES[@]}"; do
   git cat-file -e "HEAD:$f" 2>/dev/null || continue
-  if git cat-file blob "HEAD:$f" | jq -S . | cmp -s - <(git cat-file blob "HEAD:$f" | jq .); then
+  if git cat-file blob "HEAD:$f" | jq -S . | cmp -s - <(git cat-file blob "HEAD:$f"); then
     printf '  ok   %s\n' "$f"
   else
     printf '  BAD  %s\n' "$f"

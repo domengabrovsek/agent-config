@@ -12,13 +12,13 @@ PROJECT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 harness_init config-integrity
 
 # repo_with <name> <settings-json>: a repo whose first commit holds the script,
-# .gitattributes, and that settings.json.
+# .gitattributes, and that settings.json in jq's layout, with its key order kept.
 repo_with() {
   local dir="$TEST_ROOT/$1"
   mkdir -p "$dir/scripts"
   cp "$PROJECT_DIR/scripts/config-integrity.sh" "$dir/scripts/"
   cp "$PROJECT_DIR/.gitattributes" "$dir/"
-  printf '%s\n' "$2" > "$dir/settings.json"
+  printf '%s\n' "$2" | jq . > "$dir/settings.json"
   make_repo "$dir" >/dev/null
   echo "$dir"
 }
@@ -64,6 +64,12 @@ check "the filter sorts keys, so a host's key order is not a change" \
 unsorted_repo=$(repo_with unsorted '{"b":1,"a":2}')
 expect_exit --says "not stored with sorted keys" \
   "a settings file stored with unsorted keys fails" 1 bash "$unsorted_repo/scripts/config-integrity.sh"
+
+compact_repo=$(repo_with compact '{"a":1}')
+printf '%s\n' '{"a":1}' > "$compact_repo/settings.json"
+git -C "$compact_repo" commit -qam compact
+expect_exit --says "not stored with sorted keys" \
+  "a sorted settings file in another layout fails" 1 bash "$compact_repo/scripts/config-integrity.sh"
 
 check "the README carries the same filter as the script" \
   grep -qF "$(filter_program)" "$PROJECT_DIR/README.md"
