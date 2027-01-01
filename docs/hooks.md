@@ -31,7 +31,8 @@ Exit codes decide the outcome:
 - **0** lets the tool call run. JSON output with `additionalContext` adds text for the model.
 - **2** blocks a `PreToolUse` call, and the script's stderr reaches the model as feedback. A `PostToolUse` hook runs after the file is saved, so its exit 2 sends the feedback without undoing the edit.
 - Any other code lets the call run. Claude Code shows a non-blocking error, and `dispatch.sh` ignores the code, so a broken hook fails open on every host.
-- A hook that runs past its `timeout` lets the call run on every host. Claude Code cancels it after 10 minutes when unset, as the [hooks reference](https://code.claude.com/docs/en/hooks) describes, unless the entry sets `onFailure: "block"`. No entry here does. `dispatch.sh` kills it after 60 seconds when unset.
+- A hook that runs past its `timeout` lets the call run on Claude Code. Claude Code cancels it after 10 minutes when unset, as the [hooks reference](https://code.claude.com/docs/en/hooks) describes, unless the entry sets `onFailure: "block"`. No entry here does.
+- On Codex and Pi, a `PreToolUse` hook that runs past its `timeout` blocks the call, because those hosts have no native deny rules behind a gate that hangs. `dispatch.sh` kills the hook, after 60 seconds when unset, and exits 2. A timeout on any other event lets the call run.
 
 ### Naming
 
@@ -126,7 +127,7 @@ Each block adds one JSON line to `~/.cache/agent/hook-blocks.jsonl`, so you can 
 
 A line never holds the command or the hook's message, because either can carry a secret. The repo name keeps only letters, digits, `.`, `_`, and `-`. A log that cannot be written is skipped, and the block stands. A hook writes only to a plain file, never through a link. The scrub writes a line only on Codex and Pi, where it blocks. The file is never trimmed.
 
-The log shows which gates fire, not which are idle. The agent can write the file, a failed write is silent, and a hook that `dispatch.sh` stops at its timeout leaves no line. Check a gate's tests before you drop it for having no lines.
+The log shows which gates fire, not which are idle. The agent can write the file, a failed write is silent, and a hook that `dispatch.sh` stops at its timeout leaves one line named `dispatch-timeout`, not its own name. Check a gate's tests before you drop it for having no lines.
 
 Count blocks per hook:
 

@@ -17,9 +17,10 @@
 # what ~/.claude/hooks links to anyway. Hooks still get CLAUDE_PROJECT_DIR set
 # to the project, for the paths they inspect.
 #
-# Exit 2 with the first blocking hook's stderr; every other failure is ignored,
-# as Claude Code does. additionalContext from all hooks is merged into one
-# JSON object on stdout.
+# Exit 2 with the first blocking hook's stderr. A PreToolUse hook that outlives
+# its timeout also exits 2, because a gate that hangs has not cleared the call.
+# Every other failure is ignored, as Claude Code does. additionalContext from
+# all hooks is merged into one JSON object on stdout.
 #
 # HOOK_REGISTRY overrides the registry path (used by tests).
 
@@ -151,20 +152,38 @@ HOOK_PREFIXES = ("$HOME/.claude/hooks/", "${HOME}/.claude/hooks/", "~/.claude/ho
                  "$CLAUDE_PROJECT_DIR/hooks/", "${CLAUDE_PROJECT_DIR}/hooks/")
 
 
+def block_on_timeout(command, seconds):
+    found = re.search(r"([\w.-]+\.sh)\b", command)
+    label = found.group(1) if found else command[:80]
+    sys.stderr.write("Blocked: the hook %s did not finish within %ss, so the call has no verdict. "
+                     "Run it again, or fix the hook if it hangs.\n" % (label, seconds))
+    try:
+        subprocess.run(["bash", "-c", '. "$1" && hook_log_block dispatch-timeout', "_",
+                        os.path.join(repo, "hooks", "lib", "block-log.sh")],
+                       env=dict(env, CWD=cwd), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    sys.exit(2)
+
+
 def run_hook(hook, call):
     command = hook.get("command") or ""
     for prefix in HOOK_PREFIXES:
         command = command.replace(prefix, "$AGENT_CONFIG_HOOKS/")
     proc = subprocess.Popen(["bash", "-c", command], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, env=env, cwd=run_dir, start_new_session=True)
+    seconds = hook.get("timeout") or 60
     try:
-        out, err = proc.communicate(json.dumps(call).encode(), timeout=hook.get("timeout") or 60)
+        out, err = proc.communicate(json.dumps(call).encode(), timeout=seconds)
     except subprocess.TimeoutExpired:
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except OSError:
             pass
         proc.communicate()
+        if event == "PreToolUse":
+            block_on_timeout(command, seconds)
         return
     if proc.returncode == 2:
         sys.stderr.write(err.decode(errors="replace"))
