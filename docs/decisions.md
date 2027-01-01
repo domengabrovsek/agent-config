@@ -26,7 +26,7 @@ The design decisions this config still runs on. Each entry states the choice and
 
 - A specialized task spawns the matching persona through the Agent tool. Persona files never load into the main conversation.
 - Persona text in the main thread costs thousands of tokens and biases unrelated work later in the session.
-- `rules/agent-routing.md` holds one routing row per routed persona. Doc Reader has none, because only `/document review` spawns it.
+- The session routes on each persona's `description:`, which the host lists. `rules/agent-routing.md` holds no second list, because a copy costs words in every session and drifts.
 
 ### Lean personas that inherit the rules
 
@@ -89,7 +89,7 @@ The design decisions this config still runs on. Each entry states the choice and
 
 ### Cap the always-loaded text
 
-- `scripts/config-budget.sh` fails CI when `AGENTS.md` plus the always-loaded rules pass a word cap. Every word there competes for attention in every session.
+- `scripts/config-budget.sh` fails CI when `AGENTS.md` plus the always-loaded rules pass a word cap, or the listed persona and skill descriptions pass theirs. Every word there competes for attention in every session.
 - Without a cap the surface grows one reasonable bullet at a time. Raising the cap is an edit to the script, reviewed with the rule that needs it.
 - [How it works](architecture.md#context-budget) says where new guidance goes instead.
 

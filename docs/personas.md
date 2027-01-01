@@ -91,7 +91,7 @@ Worktrees follow from the shape: lanes change files, so they need isolation, and
 
 ## Routing
 
-The table in [`rules/agent-routing.md`](../rules/agent-routing.md) lists what each persona's `subagent_type` covers. It lists 17 personas; Doc Reader has no row. The session delegates only when a part is sizeable and independent, or needs a persona's depth or a fresh context. A few reads or edits stay in the session, because each teammate re-reads its context and the session then reads its report. A security-sensitive change always gets a Cybersecurity Expert review.
+The host lists each persona with its `description:`, which says what it covers and when to use it. [`rules/agent-routing.md`](../rules/agent-routing.md) says when delegating pays off. The session delegates only when a part is sizeable and independent, or needs a persona's depth or a fresh context. A few reads or edits stay in the session, because each teammate re-reads its context and the session then reads its report. A security-sensitive change always gets a Cybersecurity Expert review.
 
 ## Parallelism limits
 
