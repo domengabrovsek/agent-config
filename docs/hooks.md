@@ -148,7 +148,7 @@ jq -r .hook ~/.cache/agent/hook-blocks.jsonl | sort | uniq -c | sort -rn
 
 A host with too little memory kills a large check, such as `tsc --noEmit` under a 3 GB limit. The push gate and the PR gate both need a local pass, so an agent would otherwise run the check again and be killed again. Three hooks stop that loop, and neither gate is relaxed:
 
-- `post-oom-kill-record.sh` records a killed Bash call. A kill is exit code 137, or a failed call whose last output line is `Killed` alone. A call that Claude Code timed out or interrupted leaves no record.
+- `post-oom-kill-record.sh` records a killed Bash call. A kill is exit code 137, which is also what `npm run` returns when its script is killed. A failed call also counts when its last output line is `Killed` alone, or when it prints Yarn 1's line `error Command failed with signal "SIGKILL".` A call that Claude Code timed out or interrupted leaves no record.
 - `pre-push-gate.sh` records a kill of a check it runs itself, and the push stays blocked.
 - `pre-oom-retry-gate.sh` and `pre-push-gate.sh` then refuse that command in the same package of the same repo on the same host for six hours.
 
@@ -165,7 +165,7 @@ Each kill adds one JSON line to `~/.cache/agent/oom-kills.jsonl`, and a write ke
 | `head` | HEAD of the checkout the command ran in |
 | `cmd` | A hash of the normalised command |
 
-- Only a command that names a verify, typecheck, build, compile, lint, check, validate, or test step is recorded.
+- Only a command that names a verify, typecheck, build, compile, lint, check, validate, or test step is recorded. A guard or a file tool, such as `test -d node_modules`, `tee build.log`, or `git commit`, is never one.
 - The command is normalised before it is hashed, so `CI=true npm --silent run typecheck 2>&1 | tail` matches `npm run typecheck`. Leading `VAR=value` words, wrappers such as `env`, `timeout`, and `npx`, a directory on the program name, redirections, and `--silent` are dropped. Each part of a chain or pipe is compared on its own.
 - A different command, such as `npm run verify` after a killed `npm run typecheck`, is not refused, even when it runs the same tool.
 - A kill in one package of a repo does not refuse the same command in another package. A directory inside the package counts as the package.

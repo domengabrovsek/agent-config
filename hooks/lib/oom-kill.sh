@@ -29,12 +29,14 @@ OOM_WRAPPER_ARG_RE='^(-.*|[0-9.]+[smhd]?)$'
 OOM_REDIRECT_BARE_RE='^([0-9]*(>>?|<)|&>>?)$'
 OOM_REDIRECT_RE='^([0-9]*[<>]|&>)'
 OOM_KILLED_RE='^Killed(: 9)?$'
+OOM_YARN_KILLED='error Command failed with signal "SIGKILL".'
 
 # oom_checks <command>: prints each verify, typecheck, build, lint, or test
 # call in the command, one per line, in a form that stays the same across
 # spellings of one check. It drops leading VAR=value words, the wrappers env,
 # command, builtin, exec, time, nice, nohup, timeout, npx, and bunx, a
 # directory on the program name, redirections, --silent, and extra whitespace.
+# A guard or a file tool is never a check, whatever its arguments name.
 # The split on shell operators ignores quoting. A quoted operator only yields
 # odd segments, and those match nothing but the same text.
 oom_checks() {
@@ -61,18 +63,26 @@ oom_checks() {
       fi
       out="${out:+$out }$word"
     done
+    case "${out%% *}" in
+      test|'['|'[['|echo|printf|cat|tee|grep|rg|ls|cd|rm|mkdir|cp|mv|touch|head|tail|sed|awk|find|git|gh) continue ;;
+    esac
     [[ "$out" =~ $OOM_CHECK_RE ]] && printf '%s\n' "$out"
   done <<< "$text"
   return 0
 }
 
-# oom_killed <exit-code> <output>: succeeds when the kernel killed the command:
-# exit 137, which is SIGKILL, or a failed run whose last line is "Killed",
-# the shell's whole notice. A line that only ends in the word is test output.
+# oom_killed <exit-code> <output>: succeeds when the kernel killed the command.
+# npm ends with the signal of a killed script, so the exit code is 137. A
+# failed run also counts when its last line is "Killed", the shell's whole
+# notice, or when one whole line is the report Yarn 1 prints before it exits
+# 1. A line that only holds those words is test output.
 oom_killed() {
   local out="$2" nl=$'\n'
   [ "$1" = 137 ] && return 0
   [ "$1" = 0 ] && return 1
+  case "$nl$out$nl" in
+    *"$nl$OOM_YARN_KILLED$nl"*) return 0 ;;
+  esac
   out=${out%"${out##*[![:space:]]}"}
   out=${out##*"$nl"}
   out=${out#"${out%%[![:space:]]*}"}

@@ -100,6 +100,20 @@ eq "$(records)" 0 "a last line that only ends in Killed is not a kill"
 killed "npm run build" "$REPO" "$(printf 'Exit code 1\nnpm error signal SIGKILL\nKilled\n')"
 eq "$(records)" 1 "a last line that is Killed counts as a kill"
 
+rm -f "$KILLS"
+killed "yarn run typecheck" "$REPO" "$(printf 'Exit code 1\nyarn run v1.22.22\n$ tsc --noEmit\nerror Command failed with signal "SIGKILL".\ninfo Visit https://yarnpkg.com/en/docs/cli/run for documentation about this command.\n')"
+eq "$(records)" 1 "Yarn's report of a killed script counts as a kill"
+rm -f "$KILLS"
+killed "yarn run test" "$REPO" "$(printf 'Exit code 1\nnot ok - prints error Command failed with signal "SIGKILL".\n')"
+eq "$(records)" 0 "a line that only quotes Yarn's report is not a kill"
+
+killed "test -d node_modules || npm ci; npm run build 2>&1 | tee build.log" "$REPO" "$KILLED"
+eq "$(records)" 1 "a guard or a file tool in a killed chain is not recorded"
+retry "test -d node_modules" "$REPO"
+check "and the guard is not refused later" exited 0
+retry "npm run build" "$REPO"
+check "while the check in that chain is" exited 2
+
 seq 1 250 > "$KILLS"
 killed "npm run typecheck" "$REPO" "$KILLED"
 eq "$(records)" 200 "a write keeps the last 200 lines"

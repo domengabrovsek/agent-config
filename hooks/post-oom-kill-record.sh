@@ -4,9 +4,10 @@
 #
 # PostToolUseFailure hook for Bash. Claude Code sends the failed call's result
 # in `error`, whose first line is `Exit code N`. A kill is exit 137, or a
-# failed call whose last output line is "Killed". A call that timed out or was
-# interrupted leaves no record, because Claude Code stopped that one, not the
-# kernel. Only a verify, typecheck, build, lint, or test command is recorded.
+# failed call whose last output line is "Killed", or one that prints Yarn's
+# report of a killed script. A call that timed out or was interrupted leaves
+# no record, because Claude Code stopped that one, not the kernel. Only a
+# verify, typecheck, build, lint, or test command is recorded.
 # The result does not say which part of a chain was running, so a killed
 # chain records every check in it.
 #
@@ -18,7 +19,7 @@
 PAYLOAD=$(cat)
 # Most failed calls are not kills, and leave before any parse.
 case "$PAYLOAD" in
-  *"Exit code 137"*|*Killed*) ;;
+  *"Exit code 137"*|*Killed*|*SIGKILL*) ;;
   *) exit 0 ;;
 esac
 
@@ -32,24 +33,24 @@ esac
 hook_read <<< "$PAYLOAD"
 
 STATUS=""
-LAST=""
+OUTPUT=""
 STOPPED=""
 {
   IFS= read -r -d '' STATUS
-  IFS= read -r -d '' LAST
+  IFS= read -r -d '' OUTPUT
   IFS= read -r -d '' STOPPED
 } < <(printf '%s' "$INPUT" | jq -j '
   (.error // "" | tostring) as $error
   | ($error | split("\n")) as $lines
   | [
       (($lines[0] // "" | capture("^Exit code (?<code>[0-9]+)\\s*$") | .code) // ""),
-      ([$lines[] | select(test("\\S"))] | last // ""),
+      ($lines[1:] | join("\n")),
       (if .is_interrupt == true or ($error | test("(^|\n)Command timed out")) then "1" else "" end)
     ]
   | map(gsub("\u0000"; "") + "\u0000") | add' 2>/dev/null)
 
 [ -n "$STATUS" ] && [ -z "$STOPPED" ] || exit 0
-oom_killed "$STATUS" "$LAST" || exit 0
+oom_killed "$STATUS" "$OUTPUT" || exit 0
 
 CHECKS=$(oom_checks "$COMMAND")
 [ -n "$CHECKS" ] || exit 0

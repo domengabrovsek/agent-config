@@ -220,6 +220,16 @@ AGENT_OOM_KILLS="$OOM_KILLS" run_stub_gate "$OOM_GUESSED"
 check "a guessed check killed for memory blocks the same way" \
   exited 2 says "This host killed \`npm run typecheck\` for memory at"
 
+# Yarn 1 exits 1 for a killed script and reports the signal on a line of its own.
+OOM_YARN="$TEST_ROOT/oom-yarn"
+make_project "$OOM_YARN"
+cat > "$OOM_YARN/package.json" <<'JSON'
+{ "name": "probe", "private": true, "scripts": { "verify:fast": "echo 'error Command failed with signal \"SIGKILL\".'; echo 'info Visit the docs.'; exit 1" } }
+JSON
+AGENT_OOM_KILLS="$OOM_KILLS" run_stub_gate "$OOM_YARN"
+check "a check that reports a kill the way Yarn does blocks the same way" \
+  exited 2 says "for memory at" omits "verify:fast FAILED"
+
 # A kill the record hook saw in a Bash call blocks the push too.
 OOM_BASH="$TEST_ROOT/oom-bash"
 make_project "$OOM_BASH"
