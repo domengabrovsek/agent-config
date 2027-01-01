@@ -7,6 +7,8 @@ FAILED=0
 
 # The developer's own hook settings must not change a result.
 export AGENT_LOCAL_ENV=/dev/null
+# A block in a suite must not reach the developer's block log.
+export AGENT_HOOK_LOG=/dev/null
 
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com

@@ -128,6 +128,12 @@ findings_report() {
   printf '%s' "$1" | grep -qi 'vulnerabilit'
 }
 
+# audit_block: ends a failed audit, whose lines are already on stderr.
+audit_block() {
+  hook_log_block pre-push-gate
+  exit 2
+}
+
 hook_read
 first_run_for_call "$INPUT" pre-push-gate || exit 0
 
@@ -363,12 +369,12 @@ if [ "$PROJECT_TYPE" = "node" ]; then
         trap 'if [ -n "${BRANCH_TMP:-}" ] || [ -n "${BASE_TMP:-}" ]; then rm -rf "$BRANCH_TMP" "$BASE_TMP" 2>/dev/null; fi; [ "${MERGED_CHECK:-0}" = 1 ] && block_merged_branch; :' EXIT
         if [ -z "$(tree_lockfile "${BRANCH_TMP}/${PREFIX}" "$AUDIT_PM")" ]; then
           echo "[pre-push-gate] audit FAILED setup: the pushed tree has no $AUDIT_PM lockfile to audit. Fix before pushing:" >&2
-          exit 2
+          audit_block
         fi
         AUDIT_DIR="${BRANCH_TMP}/${PREFIX}"
       elif git rev-parse --verify --quiet HEAD >/dev/null 2>&1; then
         echo "[pre-push-gate] audit FAILED setup: the pushed tree could not be extracted. Fix before pushing:" >&2
-        exit 2
+        audit_block
       fi
       # An unborn HEAD leaves AUDIT_DIR on the working tree, the only tree
       # there is; nothing has been committed, so nothing else can be pushed.
@@ -381,23 +387,23 @@ if [ "$PROJECT_TYPE" = "node" ]; then
         if ! findings_report "$AUDIT_OUT"; then
           echo "[pre-push-gate] audit FAILED without a findings report (tool or registry failure), so the comparison cannot run. Fix before pushing:" >&2
           echo "$AUDIT_OUT" | tail -40 >&2
-          exit 2
+          audit_block
         fi
         if [ -z "$MB" ]; then
           echo "[pre-push-gate] audit FAILED and no merge-base is available to compare against. Fix before pushing:" >&2
           echo "$AUDIT_OUT" | tail -40 >&2
-          exit 2
+          audit_block
         fi
         BASE_TMP=$(extract_tree "$MB")
         if [ -z "$BASE_TMP" ]; then
           echo "[pre-push-gate] audit FAILED and the merge-base tree could not be prepared, so the finding cannot be compared. Fix before pushing:" >&2
           echo "$AUDIT_OUT" | tail -40 >&2
-          exit 2
+          audit_block
         fi
         if [ -z "$(tree_lockfile "${BASE_TMP}/${PREFIX}" "$AUDIT_PM")" ]; then
           echo "[pre-push-gate] audit FAILED and the merge-base lacks the $AUDIT_PM lockfile, so the finding is new. Fix before pushing:" >&2
           echo "$AUDIT_OUT" | tail -40 >&2
-          exit 2
+          audit_block
         fi
         BASE_OUT=$( (cd "${BASE_TMP}/${PREFIX}" && bash -c "$AUDIT_CMD") 2>&1 )
         BASE_STATUS=$?
@@ -405,12 +411,12 @@ if [ "$PROJECT_TYPE" = "node" ]; then
           rm -rf "${BASE_TMP:?}"
           echo "[pre-push-gate] audit FAILED with a critical finding the merge-base does not carry. Fix before pushing:" >&2
           echo "$AUDIT_OUT" | tail -40 >&2
-          exit 2
+          audit_block
         fi
         if ! findings_report "$BASE_OUT"; then
           echo "[pre-push-gate] audit FAILED and the merge-base audit failed without a findings report, so the comparison is inconclusive. Fix before pushing:" >&2
           echo "$AUDIT_OUT" | tail -40 >&2
-          exit 2
+          audit_block
         fi
         rm -rf "${BASE_TMP:?}"
         echo "[pre-push-gate] audit FAILED, but the merge-base $MB fails the same audit, so the critical is inherited, not new. Pushing; fix the inherited finding soon." >&2

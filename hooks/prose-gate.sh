@@ -330,6 +330,7 @@ status=$?
 # Exit 2 blocks. Any other failure would let a broken check pass, so it blocks
 # too, with a line that says the check failed rather than the text.
 [ "$status" -eq 0 ] && exit 0
+hook_log_block prose-gate
 [ "$status" -eq 2 ] && exit 2
 echo "[prose-gate] the check failed with exit $status" >&2
 exit 2

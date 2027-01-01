@@ -16,7 +16,8 @@
  * permission gate shares, so both hosts read the list the same way.
  */
 
-import { readFileSync, realpathSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -408,6 +409,32 @@ export function evaluate(payload: HookPayload, rules: DenyRule[], options: Evalu
   return undefined;
 }
 
+/**
+ * Appends one line to the block log that hooks/lib/block-log.sh describes, plus
+ * the rule. It leaves out the command, which can carry a secret, and never
+ * throws, so logging cannot change a verdict.
+ */
+function logBlock(rule: string, cwd: string): void {
+  try {
+    const log = process.env.AGENT_HOOK_LOG ?? join(homedir(), '.cache', 'agent', 'hook-blocks.jsonl');
+    let repo = '';
+    try {
+      const common = execFileSync('git', ['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+      repo = basename(common.replace(/\/\.git$/, ''));
+    } catch {
+      repo = '';
+    }
+    const ts = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    mkdirSync(dirname(log), { recursive: true });
+    appendFileSync(log, `${JSON.stringify({ ts, hook: 'deny-gate', repo, rule })}\n`);
+  } catch {
+    return;
+  }
+}
+
 function main(): void {
   const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
   const source = process.env.DENY_RULES_SOURCE ?? join(repoRoot, 'settings.json');
@@ -429,6 +456,7 @@ function main(): void {
   }
   const verdict = evaluate(payload, config.rules);
   if (verdict === undefined) return;
+  logBlock(verdict.rule, typeof payload.cwd === 'string' && payload.cwd.length > 0 ? payload.cwd : process.cwd());
   process.stderr.write(`[deny-gate] Blocked by the deny rule ${verdict.rule}: ${verdict.subject}\n`);
   process.stderr.write('The deny list in settings.json forbids this. Find another way or ask the user.\n');
   process.exitCode = 2;

@@ -113,6 +113,25 @@ To keep a hook off for good, set the variable in `~/.agents/local.env`, as [setu
 
 A bypass is a deliberate human override, not a tool for the agent. A pull request that relies on one says so in its description.
 
+## The block log
+
+Each block adds one JSON line to `~/.cache/agent/hook-blocks.jsonl`, so you can count which gates fire and drop or fix the ones that never do, or that fire on correct work. `AGENT_HOOK_LOG` names another file.
+
+| Field | Holds |
+| --- | --- |
+| `ts` | The UTC time of the block |
+| `hook` | The hook that blocked |
+| `repo` | The folder name of the repo's main checkout, or an empty string outside a repo |
+| `rule` | The deny rule. Only the deny gate writes it |
+
+A line never holds the command or the hook's message, because either can carry a secret. A log that cannot be written is skipped, and the block stands. The scrub writes a line only on Codex and Pi, where it blocks. The file is never trimmed.
+
+Count blocks per hook:
+
+```bash
+jq -r .hook ~/.cache/agent/hook-blocks.jsonl | sort | uniq -c | sort -rn
+```
+
 ## The deny list
 
 `permissions.deny` in `settings.json` holds 131 rules:
@@ -141,9 +160,10 @@ A bypass is a deliberate human override, not a tool for the agent. A pull reques
 | File | Used by | Does |
 | --- | --- | --- |
 | `dispatch.sh` | Codex `hooks.json`, Pi `hook-bridge` | Runs the registry on hosts without native hooks. See [host coverage](#host-coverage) |
-| `deny-gate.ts` | `deny-gate.sh` | Matches a tool call against the deny list in `settings.json` |
+| `deny-gate.ts` | `deny-gate.sh` | Matches a tool call against the deny list in `settings.json`, and logs a block |
 | `deny-rules.ts` | `deny-gate.ts`, the Pi permission gate | Loads and classifies the `settings.json` deny list, shared with the Pi permission gate |
-| `hook.sh` | Most tool hooks. Not `deny-gate.sh`, which hands the payload to `deny-gate.ts`, or `pre-outbound-email-scrub.sh`, which runs an `@` prefilter before any parse | Reads the payload's command, cwd, and file path with one `jq` call, checks a `SKIP_*` bypass, and prints a block with the hook's prefix and bypass hint |
+| `hook.sh` | Most tool hooks. Not `deny-gate.sh`, which hands the payload to `deny-gate.ts`, or `pre-outbound-email-scrub.sh`, which runs an `@` prefilter before any parse | Reads the payload's command, cwd, and file path with one `jq` call, checks a `SKIP_*` bypass, prints a block with the hook's prefix and bypass hint, and logs it |
+| `block-log.sh` | `hook.sh`, `pre-outbound-email-scrub.sh` | Appends a line to [the block log](#the-block-log) |
 | `resolve-repo.sh` | The git and `gh pr` gates, `post-verify-stamp.sh` | Finds the repo a command targets, because a hook runs in its own cwd. `git_runs` and `gh_runs` match a git or `gh` subcommand by its parsed words, so a `--help` inside a quoted message is not a help call |
 | `pr-body.sh` | The prose, body, test, and reply gates | Extracts the PR body from a `gh pr` command, and the `body=` field of a `gh api` call |
 | `find-up.sh` | `auto-format.sh`, `post-edit-typecheck.sh`, `post-verify-stamp.sh` | Finds the nearest config, `package.json`, or tool binary above a path, for monorepo workspaces |
@@ -180,6 +200,7 @@ A bypass is a deliberate human override, not a tool for the agent. A pull reques
 | `tests/config-autoupdate.sh` | The config and knowledge base fast-forward, and each case it skips |
 | `tests/config-repo.sh` | `hooks/lib/config-repo.sh`: override order and the hooks link |
 | `tests/worktree-prune.sh` | `scripts/worktree-prune.sh` with its `--registry` mode, and the `worktree-cleanup.sh` hook that runs both passes |
+| `tests/block-log.sh` | The block log: its fields, what it leaves out, and a log that cannot be written |
 | `tests/once.sh` | `hooks/lib/once.sh`: claim dir mode, per-user fallback, fail-open |
 | `tests/herdr-pane-context.sh` | The herdr pane tokens in a checkout, a worktree, a submodule, and a bare repo |
 | `tests/prose-gate.sh` | Prose gate fixtures, plus every tracked Markdown file |
