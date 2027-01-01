@@ -10,11 +10,31 @@ PROJECT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 
 cd "$PROJECT_DIR" || exit 1
 
-# unpinned_servers <file>: the npx packages in an MCP config with no exact version.
+harness_init pinned-npx
+
+# unpinned_servers <file>: each npx server in an MCP config whose package, the
+# first argument that is not a flag, is missing or has no exact version.
 unpinned_servers() {
-  jq -r '.mcpServers[] | select(.command == "npx") | .args[] | select(startswith("-") | not)
-    | select(test("@[0-9]+\\.[0-9]+\\.[0-9]+$") | not)' "$1"
+  jq -r '.mcpServers | to_entries[] | select(.value.command == "npx")
+    | .key as $name
+    | ([(.value.args // [])[] | select(startswith("-") | not)][0] // "") as $package
+    | select($package | test("@[0-9]+\\.[0-9]+\\.[0-9]+$") | not)
+    | "\($name): \($package)"' "$1"
 }
+
+# Commands a project installs for itself, which npx runs from node_modules.
+LOCAL_BINS="tsc"
+
+# unpinned_uses <path>...: each npx call in the tracked text under the paths
+# whose package, the first word that is not a flag, has no exact version.
+unpinned_uses() {
+  git grep -noE 'npx( +-[^ ]+)* +[^ -][^ `]*' -- "$@" | while IFS= read -r hit; do
+    package=${hit##* }
+    case " $LOCAL_BINS " in *" $package "*) continue ;; esac
+    [[ "$package" =~ @[0-9]+\.[0-9]+\.[0-9]+$ ]] || echo "$hit"
+  done
+}
+
 none() { [ -z "$("$@")" ]; }
 diagnose() { "${LAST[@]}"; }
 
@@ -23,9 +43,37 @@ for f in .mcp.json pi/mcp.json; do
   check "$f pins every npx server" none unpinned_servers "$f"
 done
 
-# latest_uses: the tracked rules, skills and personas that run a package at @latest.
-latest_uses() { git grep -nE 'npx [^ ]*@latest' -- rules skills agents AGENTS.md; }
-LAST=(latest_uses)
-check "no rule, skill or persona runs a package at @latest" none latest_uses
+LAST=(unpinned_uses rules skills agents AGENTS.md references templates)
+check "no rule, skill or persona runs an unpinned package" none "${LAST[@]}"
+
+echo
+echo "== the checks catch each unpinned form =="
+eq() {
+  if [ "$1" = "$2" ]; then pass "$3"; else echo "    want $2, got $1" >&2; fail "$3"; fi
+}
+LAST=(true)
+cat > "$TEST_ROOT/mcp.json" <<'JSON'
+{"mcpServers": {
+  "pinned": {"command": "npx", "args": ["-y", "@scope/pkg@1.2.3", "--browser", "chromium"]},
+  "latest": {"command": "npx", "args": ["-y", "pkg@latest"]},
+  "bare": {"command": "npx", "args": ["pkg"]},
+  "empty": {"command": "npx"},
+  "remote": {"url": "https://example.test/mcp"}
+}}
+JSON
+eq "$(unpinned_servers "$TEST_ROOT/mcp.json" | tr '\n' ',')" "latest: pkg@latest,bare: pkg,empty: ," \
+  "an MCP server at latest, with no version, or with no package is reported"
+
+FIXTURE="$TEST_ROOT/repo"
+mkdir -p "$FIXTURE/rules"
+printf '%s\n' \
+  '1. `npx pkg@1.2.3 docs`' \
+  '2. `npx pkg@latest docs`' \
+  '3. `npx -y pkg@latest docs`' \
+  '4. `npx pkg docs`' \
+  '5. `npx tsc --noEmit`' > "$FIXTURE/rules/sample.md"
+make_repo "$FIXTURE" >/dev/null
+eq "$(cd "$FIXTURE" && unpinned_uses rules | cut -d: -f2 | tr '\n' ',')" "2,3,4," \
+  "a rule at latest, behind a flag, or with no version is reported"
 
 finish
