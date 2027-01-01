@@ -148,13 +148,13 @@ jq -r .hook ~/.cache/agent/hook-blocks.jsonl | sort | uniq -c | sort -rn
 
 A host with too little memory kills a large check, such as `tsc --noEmit` under a 3 GB limit. The push gate and the PR gate both need a local pass, so an agent would otherwise run the check again and be killed again. Three hooks stop that loop, and neither gate is relaxed:
 
-- `post-oom-kill-record.sh` records a killed Bash call. A kill is exit code 137, or output whose last line ends in `Killed`. A call that Claude Code timed out or interrupted leaves no record.
+- `post-oom-kill-record.sh` records a killed Bash call. A kill is exit code 137, or a failed call whose last output line is `Killed` alone. A call that Claude Code timed out or interrupted leaves no record.
 - `pre-push-gate.sh` records a kill of a check it runs itself, and the push stays blocked.
 - `pre-oom-retry-gate.sh` and `pre-push-gate.sh` then refuse that command in the same repo on the same host for six hours.
 
 The refusal says when the host killed the command. It tells the agent not to retry or look for another way, to stop and tell the user, and to run the command on a host with more memory.
 
-Each kill adds one JSON line to `~/.cache/agent/oom-kills.jsonl`. `AGENT_OOM_KILLS` names another file.
+Each kill adds one JSON line to `~/.cache/agent/oom-kills.jsonl`, and a write keeps the last 200 lines. `AGENT_OOM_KILLS` names another file.
 
 | Field | Holds |
 | --- | --- |
@@ -168,7 +168,10 @@ Each kill adds one JSON line to `~/.cache/agent/oom-kills.jsonl`. `AGENT_OOM_KIL
 - The command is normalised before it is hashed, so `CI=true npm --silent run typecheck 2>&1 | tail` matches `npm run typecheck`. Leading `VAR=value` words, wrappers such as `env`, `timeout`, and `npx`, a directory on the program name, redirections, and `--silent` are dropped. Each part of a chain or pipe is compared on its own.
 - A different command, such as `npm run verify` after a killed `npm run typecheck`, is not refused, even when it runs the same tool.
 - A line never holds the command text, which can carry a secret.
+- A killed chain such as `npm run lint && npm run build` records every check in it, because the failed call's result does not say which one was running.
 - A record can only refuse a run. No gate reads it as a pass, so an agent that edits or deletes the file gains one more killed run and nothing else.
+- The agent can write the file, so a hook reads it only when it is a plain file of at most 256 KiB, never through a link. A larger file, or a directory at that path, refuses nothing and cannot make a hook wait.
+- A refusal prints one value from the file: a `ts` in the exact form `2027-01-01T20:14:03Z`. A record whose `ts` holds anything else is skipped.
 - Exit code 137 means any `SIGKILL`, so a check that someone killed by hand is recorded too.
 - On Codex and Pi only the push gate records a kill. The refusal runs on every host.
 
@@ -244,7 +247,7 @@ To run the check again before the six hours pass, for example after raising the 
 | `tests/config-repo.sh` | `hooks/lib/config-repo.sh`: override order and the hooks link |
 | `tests/worktree-prune.sh` | `scripts/worktree-prune.sh` with its `--registry` mode, and the `worktree-cleanup.sh` hook that runs both passes |
 | `tests/block-log.sh` | The block log: its fields, what it leaves out, and a log that cannot be written |
-| `tests/oom-retry-gate.sh` | The memory kill record and the retry gate: what counts as a kill, the refusal and its message, other commands, repos, and hosts, a stale record, and a record file the agent wrote |
+| `tests/oom-retry-gate.sh` | The memory kill record and the retry gate: what counts as a kill, the refusal and its message, other commands, repos, and hosts, a stale record, and a record file the agent wrote, such as a forged time, an oversized file, or a directory |
 | `tests/once.sh` | `hooks/lib/once.sh`: claim dir mode, per-user fallback, fail-open |
 | `tests/herdr-pane-context.sh` | The herdr pane tokens in a checkout, a worktree, a submodule, and a bare repo |
 | `tests/prose-gate.sh` | Prose gate fixtures, plus every tracked Markdown file |

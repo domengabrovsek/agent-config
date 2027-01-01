@@ -3,10 +3,12 @@
 # pre-oom-retry-gate.sh and pre-push-gate.sh refuse to run it again here.
 #
 # PostToolUseFailure hook for Bash. Claude Code sends the failed call's result
-# in `error`, whose first line is `Exit code N`. A kill is exit 137, or output
-# whose last line ends in "Killed". A call that timed out or was interrupted
-# leaves no record, because Claude Code stopped that one, not the kernel.
-# Only a verify, typecheck, build, lint, or test command is recorded.
+# in `error`, whose first line is `Exit code N`. A kill is exit 137, or a
+# failed call whose last output line is "Killed". A call that timed out or was
+# interrupted leaves no record, because Claude Code stopped that one, not the
+# kernel. Only a verify, typecheck, build, lint, or test command is recorded.
+# The result does not say which part of a chain was running, so a killed
+# chain records every check in it.
 #
 # It adds the refusal message to the agent's context and always exits 0.
 

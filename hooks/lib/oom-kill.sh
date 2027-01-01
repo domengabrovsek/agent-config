@@ -8,7 +8,9 @@
 # ~/.cache/agent/oom-kills.jsonl. A record that cannot be written is skipped.
 #
 # A record can only refuse a run. No gate reads it as a pass, so a forged or
-# deleted line cannot let an unchecked push or pull request through.
+# deleted line cannot let an unchecked push or pull request through. The agent
+# can write the file, so a reader takes only a small plain file, never waits
+# on it, and prints nothing from it but a time in the exact form written here.
 
 # shellcheck source=block-log.sh
 . "$(dirname "${BASH_SOURCE[0]}")/block-log.sh"
@@ -17,12 +19,16 @@ OOM_FILE="${AGENT_OOM_KILLS:-$HOME/.cache/agent/oom-kills.jsonl}"
 # Seconds a kill refuses its command. A working session is shorter than this,
 # and a host whose memory the owner raised overnight runs the check again.
 OOM_RETRY_WINDOW=21600
+# A write keeps 200 lines, far below this. A larger file is not a record file,
+# and reading one could outlast a hook's timeout.
+OOM_MAX_BYTES=262144
+OOM_TIME_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
 OOM_CHECK_RE='(^|[^[:alnum:]])(verify|typecheck|type-check|tsc|build|compile|tests?|lint|check|validate|knip|vitest|jest|pytest|playwright)([^[:alnum:]]|$)'
 OOM_ASSIGN_RE='^[A-Za-z_][A-Za-z0-9_]*='
 OOM_WRAPPER_ARG_RE='^(-.*|[0-9.]+[smhd]?)$'
 OOM_REDIRECT_BARE_RE='^([0-9]*(>>?|<)|&>>?)$'
 OOM_REDIRECT_RE='^([0-9]*[<>]|&>)'
-OOM_KILLED_RE='Killed(: 9)?$'
+OOM_KILLED_RE='^Killed(: 9)?$'
 
 # oom_checks <command>: prints each verify, typecheck, build, lint, or test
 # call in the command, one per line, in a form that stays the same across
@@ -61,12 +67,15 @@ oom_checks() {
 }
 
 # oom_killed <exit-code> <output>: succeeds when the kernel killed the command:
-# exit 137, which is SIGKILL, or output whose last line ends in "Killed".
+# exit 137, which is SIGKILL, or a failed run whose last line is "Killed",
+# the shell's whole notice. A line that only ends in the word is test output.
 oom_killed() {
-  local out="$2"
+  local out="$2" nl=$'\n'
   [ "$1" = 137 ] && return 0
   [ "$1" = 0 ] && return 1
   out=${out%"${out##*[![:space:]]}"}
+  out=${out##*"$nl"}
+  out=${out#"${out%%[![:space:]]*}"}
   [[ "$out" =~ $OOM_KILLED_RE ]]
 }
 
@@ -97,18 +106,26 @@ oom_host() {
   printf '%s\n' "${host//[^A-Za-z0-9._-]/_}"
 }
 
-# oom_recent: succeeds when the record file was written within the window. It
-# starts no jq, so a host that never killed a check pays one file test on each
-# Bash call.
-oom_recent() {
-  [ -s "$OOM_FILE" ] && [ ! -L "$OOM_FILE" ] || return 1
-  [ -n "$(find "$OOM_FILE" -mmin "-$((OOM_RETRY_WINDOW / 60))" 2>/dev/null)" ]
+# oom_readable [find-test...]: succeeds when the record file is a plain file,
+# not a link, not empty, within the size limit, and passes the find tests.
+# -maxdepth 0 keeps find on that one path.
+oom_readable() {
+  [ -f "$OOM_FILE" ] && [ ! -L "$OOM_FILE" ] && [ -s "$OOM_FILE" ] || return 1
+  [ -n "$(find "$OOM_FILE" -maxdepth 0 -type f -size "-$((OOM_MAX_BYTES + 1))c" "$@" 2>/dev/null)" ]
 }
 
-# oom_record <repo> <head> <check> <time>: appends the line for one killed
-# check. The time is UTC, as date -u +%Y-%m-%dT%H:%M:%SZ prints it.
+# oom_recent: succeeds when a readable record file was written within the
+# window. It starts no jq, so a host that never killed a check pays a file
+# test on each Bash call.
+oom_recent() {
+  oom_readable -mmin "-$((OOM_RETRY_WINDOW / 60))"
+}
+
+# oom_record <repo> <head> <check> <time>: adds the line for one killed check
+# and keeps the last 200 lines. The time is UTC, as date -u +%Y-%m-%dT%H:%M:%SZ
+# prints it. The new file replaces the old one by rename.
 oom_record() {
-  local cmd
+  local cmd tmp
   cmd=$(printf '%s' "$3" | oom_hash)
   [ -n "$cmd" ] || return 0
   (
@@ -118,37 +135,51 @@ oom_record() {
     # agent chose.
     [ ! -L "$OOM_FILE" ] || exit 0
     [ ! -e "$OOM_FILE" ] || [ -f "$OOM_FILE" ] || exit 0
-    jq -nc --arg ts "$4" --arg host "$(oom_host)" --arg repo "$1" --arg head "$2" --arg cmd "$cmd" \
-      '{ts: $ts, host: $host, repo: $repo, head: $head, cmd: $cmd}' >> "$OOM_FILE"
+    tmp=$(mktemp "$OOM_FILE.XXXXXX") || exit 0
+    # An oversized file is not read, so its lines are dropped.
+    if oom_readable; then
+      tail -n 199 "$OOM_FILE" | tail -c "$((OOM_MAX_BYTES / 2))" > "$tmp"
+    fi
+    if jq -nc --arg ts "$4" --arg host "$(oom_host)" --arg repo "$1" --arg head "$2" --arg cmd "$cmd" \
+      '{ts: $ts, host: $host, repo: $repo, head: $head, cmd: $cmd}' >> "$tmp"; then
+      mv -f "$tmp" "$OOM_FILE"
+    fi
+    rm -f "$tmp"
   ) 2>/dev/null || true
   return 0
 }
 
 # oom_fresh_kill <repo> <check>: prints the time of the latest kill of <check>
 # in <repo> on this host within the window, and fails when there is none. It
-# reads the last 200 lines, skips a line that is not a record, and prints only
-# a time that parsed as one, because the agent can write the file.
+# skips a line that is not a record, and a record whose time has any other
+# form, so no other text from the file reaches a message.
 oom_fresh_kill() {
   local cmd ts
-  [ -f "$OOM_FILE" ] || return 1
+  oom_recent || return 1
   cmd=$(printf '%s' "$2" | oom_hash)
   [ -n "$cmd" ] || return 1
-  ts=$(tail -n 200 "$OOM_FILE" 2>/dev/null | jq -rR \
-    --arg host "$(oom_host)" --arg repo "$1" --arg cmd "$cmd" --argjson window "$OOM_RETRY_WINDOW" '
+  ts=$(tail -c "$OOM_MAX_BYTES" "$OOM_FILE" 2>/dev/null | jq -rR \
+    --arg host "$(oom_host)" --arg repo "$1" --arg cmd "$cmd" --arg form "$OOM_TIME_RE" \
+    --argjson window "$OOM_RETRY_WINDOW" '
       (try fromjson catch empty) | objects
       | select(.host == $host and .repo == $repo and .cmd == $cmd)
       | (.ts | strings) as $ts
+      # The length check holds whatever a line anchor matches in this jq.
+      | select(($ts | length) == 20 and ($ts | test($form)))
       | (try ($ts | fromdateiso8601) catch empty) as $at
       | select((now - $at) < $window and (now - $at) > -300)
       | $ts' 2>/dev/null | tail -n 1)
-  [ -n "$ts" ] || return 1
+  [[ "$ts" =~ $OOM_TIME_RE ]] || return 1
   printf '%s\n' "$ts"
 }
 
-# oom_message <check> <time>: the lines every refusal prints.
+# oom_message <check> <time>: the lines every refusal prints. A time in any
+# other form is not printed.
 oom_message() {
+  local at="$2"
+  [[ "$at" =~ $OOM_TIME_RE ]] || at="an unknown time"
   printf '%s\n' \
-    "This host killed \`$1\` for memory at $2. It refuses that command for $((OOM_RETRY_WINDOW / 3600)) hours after a kill." \
+    "This host killed \`$1\` for memory at $at. It refuses that command for $((OOM_RETRY_WINDOW / 3600)) hours after a kill." \
     "Do not retry it here, and do not look for a way around it: another form of the same check needs the same memory." \
     "Stop and tell the user. The work is safe on its branch." \
     "Run the command on a host with more memory."
