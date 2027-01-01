@@ -122,9 +122,11 @@ Each block adds one JSON line to `~/.cache/agent/hook-blocks.jsonl`, so you can 
 | `ts` | The UTC time of the block |
 | `hook` | The hook that blocked |
 | `repo` | The folder name of the repo's main checkout, or an empty string outside a repo |
-| `rule` | The deny rule. Only the deny gate writes it |
+| `rule` | The deny rule. Only the deny gate writes it, and it is empty when the gate could not decide |
 
-A line never holds the command or the hook's message, because either can carry a secret. A log that cannot be written is skipped, and the block stands. The scrub writes a line only on Codex and Pi, where it blocks. The file is never trimmed.
+A line never holds the command or the hook's message, because either can carry a secret. The repo name keeps only letters, digits, `.`, `_`, and `-`. A log that cannot be written is skipped, and the block stands. A hook writes only to a plain file, never through a link. The scrub writes a line only on Codex and Pi, where it blocks. The file is never trimmed.
+
+The log shows which gates fire, not which are idle. The agent can write the file, a failed write is silent, and a hook that `dispatch.sh` stops at its timeout leaves no line. Check a gate's tests before you drop it for having no lines.
 
 Count blocks per hook:
 

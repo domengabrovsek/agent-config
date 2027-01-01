@@ -48,6 +48,36 @@ eq "$(field "$LOG" repo)" some-repo "a worktree logs its main checkout's name"
 block_in "$TEST_ROOT" "$LOG" 2>/dev/null
 eq "$(field "$LOG" repo)" "" "outside a repo the repo is empty"
 
+mkdir -p "$TEST_ROOT/odd \$(touch pwned) name"
+make_repo "$TEST_ROOT/odd \$(touch pwned) name" >/dev/null
+block_in "$TEST_ROOT/odd \$(touch pwned) name" "$LOG" 2>/dev/null
+eq "$(field "$LOG" repo)" "odd___touch_pwned__name" "a folder name keeps only plain characters"
+
+# A repo whose .git is a pipe makes git wait forever. The log must not.
+mkdir -p "$TEST_ROOT/stuck"
+mkfifo "$TEST_ROOT/stuck/.git"
+expect_exit "a repo that would hang git still blocks at once" 2 block_in "$TEST_ROOT/stuck" "$LOG"
+
+twice() {
+  (
+    # shellcheck source=../hooks/lib/block-log.sh
+    . "$PROJECT_DIR/hooks/lib/block-log.sh"
+    export AGENT_HOOK_LOG="$1"
+    hook_log_block some-gate
+    hook_log_block some-gate
+  )
+}
+twice "$TEST_ROOT/twice.jsonl"
+eq "$(wc -l < "$TEST_ROOT/twice.jsonl" | tr -d ' ')" 1 "one hook run logs one line"
+
+echo "kept" > "$TEST_ROOT/target"
+ln -s "$TEST_ROOT/target" "$TEST_ROOT/link.jsonl"
+block_in "$REPO" "$TEST_ROOT/link.jsonl" 2>/dev/null
+eq "$(cat "$TEST_ROOT/target")" kept "a log that is a link is not written through"
+
+block_in "$REPO" "$TEST_ROOT/private/blocks.jsonl" 2>/dev/null
+eq "$(ls -l "$TEST_ROOT/private/blocks.jsonl" | cut -c1-10)" "-rw-------" "a new log is private to the user"
+
 expect_exit "a log that cannot be written leaves the block as it is" 2 block_in "$REPO" "$TEST_ROOT"
 check "and adds nothing to stderr" not grep -qi 'directory\|denied' <<< "$OUT"
 
@@ -69,6 +99,15 @@ eq "$(field "$DENY_LOG" hook)" deny-gate "the line names the deny gate"
 eq "$(field "$DENY_LOG" rule)" "Bash(sudo *)" "the line names the rule"
 eq "$(field "$DENY_LOG" repo)" some-repo "the line names the repo"
 check "the line leaves out the command" not grep -q hunter2 "$DENY_LOG"
+
+ln -s "$TEST_ROOT/target" "$TEST_ROOT/deny-link.jsonl"
+DENY_LOG="$TEST_ROOT/deny-link.jsonl"
+expect_exit "a denied command is blocked when the log is a link" 2 gate "sudo ls"
+eq "$(cat "$TEST_ROOT/target")" kept "the deny gate does not write through a link"
+
+DENY_LOG="$TEST_ROOT/deny-wt.jsonl"
+REPO="$TEST_ROOT/wt" gate "sudo ls" 2>/dev/null
+eq "$(field "$DENY_LOG" repo)" some-repo "the deny gate logs a worktree's main checkout"
 
 echo
 echo "== email scrub =="

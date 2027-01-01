@@ -16,8 +16,7 @@
  * permission gate shares, so both hosts read the list the same way.
  */
 
-import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -410,26 +409,46 @@ export function evaluate(payload: HookPayload, rules: DenyRule[], options: Evalu
 }
 
 /**
+ * The folder name of the main checkout above dir, or an empty string. It reads
+ * .git itself and runs no git, because a crafted repo can make git wait
+ * forever, and a gate that outlives its timeout passes.
+ */
+function repoName(dir: string): string {
+  let current = resolve(dir);
+  for (;;) {
+    const marker = join(current, '.git');
+    const stat = statSync(marker, { throwIfNoEntry: false });
+    if (stat?.isDirectory()) return basename(current);
+    if (stat?.isFile()) {
+      const main = /^gitdir: (.*)\/\.git\/worktrees\/[^/\n]+$/m.exec(readFileSync(marker, 'utf8'))?.[1];
+      return basename(main ?? current);
+    }
+    const parent = dirname(current);
+    if (parent === current) return '';
+    current = parent;
+  }
+}
+
+/**
  * Appends one line to the block log that hooks/lib/block-log.sh describes, plus
- * the rule. It leaves out the command, which can carry a secret, and never
- * throws, so logging cannot change a verdict.
+ * the rule. It leaves out the command, which can carry a secret. It writes only
+ * to a plain file and never through a link, which could send the line to a file
+ * the agent chose. It never throws, so logging cannot change a verdict.
  */
 function logBlock(rule: string, cwd: string): void {
   try {
-    const log = process.env.AGENT_HOOK_LOG ?? join(homedir(), '.cache', 'agent', 'hook-blocks.jsonl');
-    let repo = '';
-    try {
-      const common = execFileSync('git', ['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-      }).trim();
-      repo = basename(common.replace(/\/\.git$/, ''));
-    } catch {
-      repo = '';
-    }
+    const log = process.env.AGENT_HOOK_LOG || join(homedir(), '.cache', 'agent', 'hook-blocks.jsonl');
+    /* The agent picks the folder name, and the line may be read by a shell. */
+    const repo = repoName(cwd).replace(/[^A-Za-z0-9._-]/g, '_');
     const ts = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-    mkdirSync(dirname(log), { recursive: true });
-    appendFileSync(log, `${JSON.stringify({ ts, hook: 'deny-gate', repo, rule })}\n`);
+    mkdirSync(dirname(log), { recursive: true, mode: 0o700 });
+    const flags = constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+    const fd = openSync(log, flags, 0o600);
+    try {
+      if (fstatSync(fd).isFile()) writeSync(fd, `${JSON.stringify({ ts, hook: 'deny-gate', repo, rule })}\n`);
+    } finally {
+      closeSync(fd);
+    }
   } catch {
     return;
   }
@@ -445,6 +464,7 @@ function main(): void {
     if (!failClosed) return;
     process.stderr.write(`[deny-gate] Cannot check the deny list (${reason}), and Codex has no other deny enforcement. Fix the gate before continuing.\n`);
     process.exitCode = 2;
+    logBlock('', process.cwd());
   };
   const config = loadGateConfig(source);
   if (config.status !== 'ok') return cannotDecide(config.reason);
@@ -456,10 +476,10 @@ function main(): void {
   }
   const verdict = evaluate(payload, config.rules);
   if (verdict === undefined) return;
-  logBlock(verdict.rule, typeof payload.cwd === 'string' && payload.cwd.length > 0 ? payload.cwd : process.cwd());
   process.stderr.write(`[deny-gate] Blocked by the deny rule ${verdict.rule}: ${verdict.subject}\n`);
   process.stderr.write('The deny list in settings.json forbids this. Find another way or ask the user.\n');
   process.exitCode = 2;
+  logBlock(verdict.rule, typeof payload.cwd === 'string' && payload.cwd.length > 0 ? payload.cwd : process.cwd());
 }
 
 /* Hosts reach this file through symlinked hook dirs; compare real paths. */
