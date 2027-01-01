@@ -114,12 +114,12 @@ check "a repo without a prettier config is not formatted" not test -s "$STUB_LOG
 
 echo '{ "name": "styled", "private": true, "prettier": {} }' > "$STYLED/package.json"
 PATH="$BIN:$PATH" run_hook auto-format.sh "$STYLED/src/c.ts"
-check "a prettier key in package.json formats the file" logged "npx prettier --write $STYLED/src/c.ts"
+check "a prettier key in package.json formats the file" logged "npx --no-install prettier --write $STYLED/src/c.ts"
 
 echo '{ "name": "styled", "private": true }' > "$STYLED/package.json"
 echo '{}' > "$STYLED/.prettierrc.cjs"
 PATH="$BIN:$PATH" run_hook auto-format.sh "$STYLED/src/c.ts"
-check "a .prettierrc.cjs config formats the file" logged "npx prettier --write $STYLED/src/c.ts"
+check "a .prettierrc.cjs config formats the file" logged "npx --no-install prettier --write $STYLED/src/c.ts"
 
 # A workspace package inherits the Prettier config at the monorepo root.
 PMONO="$TEST_ROOT/pmono"
@@ -131,11 +131,11 @@ echo '{}' > "$PMONO/.prettierrc"
 echo '{ "name": "app", "private": true }' > "$PPKG/package.json"
 printf 'export const d = 4;\n' > "$PPKG/src/d.ts"
 PATH="$BIN:$PATH" run_hook auto-format.sh "$PPKG/src/d.ts"
-check "a workspace package uses the root prettier config" logged "npx prettier --write $PPKG/src/d.ts"
+check "a workspace package uses the root prettier config" logged "npx --no-install prettier --write $PPKG/src/d.ts"
 
 rm "$PMONO/.prettierrc"
 echo '{ "name": "pmono", "private": true, "prettier": {} }' > "$PMONO/package.json"
 PATH="$BIN:$PATH" run_hook auto-format.sh "$PPKG/src/d.ts"
-check "a workspace package uses the root package.json prettier key" logged "npx prettier --write $PPKG/src/d.ts"
+check "a workspace package uses the root package.json prettier key" logged "npx --no-install prettier --write $PPKG/src/d.ts"
 
 finish

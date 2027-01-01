@@ -8,9 +8,9 @@ Skip it for refactoring, writing scripts from scratch, debugging business logic,
 
 ## Steps
 
-1. `npx ctx7@latest library <name> "<user's question>"`
+1. `npx ctx7@0.13.10 library <name> "<user's question>"`
 2. Pick the match (ID format `/org/project`) by exact name, description fit, snippet count, source reputation, and score. Wrong-looking results? Try another name or rephrase.
-3. `npx ctx7@latest docs <libraryId> "<user's question>"`
+3. `npx ctx7@0.13.10 docs <libraryId> "<user's question>"`
 4. Answer from what came back.
 
 ## Rules
@@ -20,4 +20,4 @@ Skip it for refactoring, writing scripts from scratch, debugging business logic,
 - Three commands per question, maximum `(review-time: requires tracking calls within the turn)`
 - Never put API keys, passwords, or credentials in a query `(review-time: requires reading the constructed query)`
 - Version-specific docs use `/org/project/version` from the `library` output `(review-time: requires knowing a version is in play)`
-- On a quota error, tell the user and suggest `npx ctx7@latest login` or `CONTEXT7_API_KEY`. Never fall back to training data silently `(review-time: error-handling pattern in conversation)`
+- On a quota error, tell the user and suggest `npx ctx7@0.13.10 login` or `CONTEXT7_API_KEY`. Never fall back to training data silently `(review-time: error-handling pattern in conversation)`
