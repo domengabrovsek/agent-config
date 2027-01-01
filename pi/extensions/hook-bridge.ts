@@ -16,8 +16,9 @@
  *
  * Exit 2 blocks a PreToolUse call and feeds a PostToolUse reason back into
  * the tool result. Exit 0 may carry additionalContext on stdout, which is
- * appended to that call's result. Any other exit, a timeout, or a missing
- * dispatcher is non-blocking: gates fail open with a visible notice. Session
+ * appended to that call's result. A PreToolUse timeout blocks the call too,
+ * because a gate that hangs has not cleared it. Any other exit, a later
+ * timeout, or a missing dispatcher is non-blocking, with a visible notice. Session
  * hooks never block; their output and failures only become notices.
  *
  * Persona identity: pi-subagents tags a child session's system prompt with
@@ -201,13 +202,16 @@ export type DispatchOutcome =
   | { kind: 'block'; reason: string }
   | { kind: 'pass'; context?: string; notice?: string };
 
-/** Map a dispatcher run onto block / pass. Only exit 2 blocks, even after a timeout. */
+/** Map a dispatcher run onto block / pass. Exit 2 blocks, and so does a PreToolUse timeout. */
 export function interpretDispatch(event: HookEvent, result: DispatchResult): DispatchOutcome {
   if (result.code === 2) {
     const reason = result.stderr.trim();
     return { kind: 'block', reason: reason.length > 0 ? reason : `${event} hook blocked this call without a reason.` };
   }
   if (result.timedOut) {
+    if (event === 'PreToolUse') {
+      return { kind: 'block', reason: 'Blocked: the PreToolUse hooks timed out, so the call has no verdict. Run it again.' };
+    }
     return { kind: 'pass', notice: `${event} hooks timed out; the call proceeded without their verdict.` };
   }
   if (result.code !== 0) {
@@ -234,8 +238,7 @@ function extractAdditionalContext(stdout: string): { context: string } | undefin
 }
 
 /* Above the largest per-hook timeout in settings.json (pre-push-gate, 600s), so the
- * dispatcher's own per-hook bound fires first and a slow push gate is not cut
- * off into a fail-open by this outer bound. */
+ * dispatcher's own per-hook bound fires first and names the slow hook. */
 export const DISPATCH_TIMEOUT_MS = 630_000;
 const MAX_CAPTURE_BYTES = 1024 * 1024;
 

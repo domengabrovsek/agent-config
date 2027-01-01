@@ -65,6 +65,10 @@ cat > "$REGISTRY" <<JSON
     ],
     "PostToolUse": [
       {
+        "matcher": "Bash",
+        "hooks": [ { "type": "command", "command": "sleep 30; $S/slow", "if": "Bash(sleep-test *)", "timeout": 1 } ]
+      },
+      {
         "matcher": "Write|Edit",
         "hooks": [ { "type": "command", "command": "$S/post" } ]
       }
@@ -164,10 +168,16 @@ eq "$(cat "$ERR")" "blocked by stub" "the blocking hook's stderr is forwarded"
 dispatch PreToolUse "$(bash_call "gh api repos/x")"
 eq "$RC $(jq -c . "$OUT")" '0 {"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"alpha\n\nbeta"}}' "additionalContext from several hooks is merged"
 
+BLOCKS="$TEST_DIR/blocks.jsonl"
 START=$(date +%s)
-dispatch PreToolUse "$(bash_call "sleep-test now")"
+AGENT_HOOK_LOG="$BLOCKS" dispatch PreToolUse "$(bash_call "sleep-test now")"
 ELAPSED=$(( $(date +%s) - START ))
-eq "$RC $(ran) $([ "$ELAPSED" -lt 15 ] && echo fast)" "0  fast" "a hook past its timeout is killed and ignored"
+eq "$RC $(ran) $([ "$ELAPSED" -lt 15 ] && echo fast)" "2  fast" "a PreToolUse hook past its timeout is killed and blocks the call"
+eq "$(grep -c 'did not finish within 1s' "$ERR")" "1" "the timeout block names the time limit"
+eq "$(jq -r .hook "$BLOCKS" 2>/dev/null)" "dispatch-timeout" "the timeout block is written to the block log"
+
+dispatch PostToolUse "$(bash_call "sleep-test now")"
+eq "$RC $(ran)" "0 " "a PostToolUse hook past its timeout is killed and ignored"
 
 dispatch SessionStart "$(printf '{"source":"compact","cwd":"%s"}' "$WORK")"
 eq "$(jq -r .hookSpecificOutput.additionalContext "$OUT")" "compacted" "SessionStart matcher selects by source and plain stdout becomes context"

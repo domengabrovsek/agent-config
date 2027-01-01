@@ -274,7 +274,7 @@ ollama pull qwen3.6:35b-a3b
 - The bash surface lists its `*: allow` catch-all first, because the package applies the last matching rule.
 - A rule without a translation fails in tests, not at runtime. Obfuscated commands still get through.
 
-**`hook-bridge`** blocks a call when a hook exits 2, and appends hook feedback to the tool result. It fails open when the dispatcher is missing or times out. `pi/settings.json` loads it into subagent children through `subagents.defaultSubagentOnlyExtensions`. It reads the child's persona from the `<active_agent>` tag in its system prompt, so the test lock knows the QA Expert.
+**`hook-bridge`** blocks a call when a hook exits 2, and appends hook feedback to the tool result. It fails open when the dispatcher is missing. A timeout blocks the call before it runs, and is only reported after it. `pi/settings.json` loads it into subagent children through `subagents.defaultSubagentOnlyExtensions`. It reads the child's persona from the `<active_agent>` tag in its system prompt, so the test lock knows the QA Expert.
 
 ### Packages
 
