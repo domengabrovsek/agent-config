@@ -43,7 +43,9 @@ PRETTIER_CONFIGS=(.prettierrc .prettierrc.json .prettierrc.json5 .prettierrc.yam
 TOP=$(git rev-parse --show-toplevel 2>/dev/null) || TOP=.
 if find_up . "${PRETTIER_CONFIGS[@]}" >/dev/null \
   || jq -e 'has("prettier")' package.json "$TOP/package.json" 2>/dev/null | grep -q true; then
-  npx prettier --write "$FILE" 2>/dev/null
+  # --no-install: a repo with a config but no installed prettier must not make
+  # npx download whatever version was published last.
+  npx --no-install prettier --write "$FILE" 2>/dev/null
 fi
 
 exit 0

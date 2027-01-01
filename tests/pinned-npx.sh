@@ -26,12 +26,17 @@ unpinned_servers() {
 LOCAL_BINS="tsc"
 
 # unpinned_uses <path>...: each npx call in the tracked text under the paths
-# whose package, the first word that is not a flag, has no exact version.
+# whose package, the first word that is not a flag, has no exact version. A
+# call with --no-install cannot download, and a shell comment runs nothing.
 unpinned_uses() {
-  git grep -noE 'npx( +-[^ ]+)* +[^ -][^ `]*' -- "$@" | while IFS= read -r hit; do
-    package=${hit##* }
-    case " $LOCAL_BINS " in *" $package "*) continue ;; esac
-    [[ "$package" =~ @[0-9]+\.[0-9]+\.[0-9]+$ ]] || echo "$hit"
+  git grep -nE 'npx ' -- "$@" | while IFS= read -r line; do
+    case "$line" in *.sh:*) [[ "${line#*:*:}" =~ ^[[:space:]]*# ]] && continue ;; esac
+    grep -oE 'npx( +-[^ ]+)* +[^ -][^ `]*' <<< "$line" | while IFS= read -r call; do
+      package=${call##* }
+      case " $call " in *" --no-install "*) continue ;; esac
+      case " $LOCAL_BINS " in *" $package "*) continue ;; esac
+      [[ "$package" =~ @[0-9]+\.[0-9]+\.[0-9]+$ ]] || echo "${line%%:*}:$(cut -d: -f2 <<< "$line"):$call"
+    done
   done
 }
 
@@ -43,8 +48,8 @@ for f in .mcp.json pi/mcp.json; do
   check "$f pins every npx server" none unpinned_servers "$f"
 done
 
-LAST=(unpinned_uses rules skills agents AGENTS.md references templates)
-check "no rule, skill or persona runs an unpinned package" none "${LAST[@]}"
+LAST=(unpinned_uses rules skills agents AGENTS.md references templates hooks scripts)
+check "no rule, skill, persona, hook or script runs an unpinned package" none "${LAST[@]}"
 
 echo
 echo "== the checks catch each unpinned form =="
@@ -71,9 +76,14 @@ printf '%s\n' \
   '2. `npx pkg@latest docs`' \
   '3. `npx -y pkg@latest docs`' \
   '4. `npx pkg docs`' \
-  '5. `npx tsc --noEmit`' > "$FIXTURE/rules/sample.md"
+  '5. `npx tsc --noEmit`' \
+  '6. `npx --no-install pkg docs`' > "$FIXTURE/rules/sample.md"
+mkdir -p "$FIXTURE/hooks"
+printf '%s\n' '# A bare `npx pkg` would download it.' 'npx pkg --write' > "$FIXTURE/hooks/sample.sh"
 make_repo "$FIXTURE" >/dev/null
 eq "$(cd "$FIXTURE" && unpinned_uses rules | cut -d: -f2 | tr '\n' ',')" "2,3,4," \
   "a rule at latest, behind a flag, or with no version is reported"
+eq "$(cd "$FIXTURE" && unpinned_uses hooks | cut -d: -f1,2)" "hooks/sample.sh:2" \
+  "a hook's command is reported and its comment is not"
 
 finish
