@@ -12,13 +12,13 @@ PROJECT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 harness_init config-integrity
 
 # repo_with <name> <settings-json>: a repo whose first commit holds the script,
-# .gitattributes, and that settings.json.
+# .gitattributes, and that settings.json in jq's layout, with its key order kept.
 repo_with() {
   local dir="$TEST_ROOT/$1"
   mkdir -p "$dir/scripts"
   cp "$PROJECT_DIR/scripts/config-integrity.sh" "$dir/scripts/"
   cp "$PROJECT_DIR/.gitattributes" "$dir/"
-  printf '%s\n' "$2" > "$dir/settings.json"
+  printf '%s\n' "$2" | jq . > "$dir/settings.json"
   make_repo "$dir" >/dev/null
   echo "$dir"
 }
@@ -42,12 +42,9 @@ current=$(sed -n "s/^STRIP_FILTER='\(.*\)'$/\1/p" "$PROJECT_DIR/scripts/config-i
 git -C "$allow_repo" config filter.strip-ephemeral-state.clean "$current"
 expect_exit "the current configured filter passes" 0 bash "$allow_repo/scripts/config-integrity.sh"
 
-# The filter the script prints, minus its `|| cat` fallback, run as git would.
-filter_program() {
-  sed -n "s/^STRIP_FILTER='jq \"\(.*\)\" 2>.*/\1/p" "$PROJECT_DIR/scripts/config-integrity.sh"
-}
+# The filter the script prints, run as git would, then put on one line.
 strips() {
-  [ "$(printf '%s' "$1" | jq -c "$(filter_program)")" = "$2" ]
+  [ "$(printf '%s' "$1" | sh -c "$current" | jq -c .)" = "$2" ]
 }
 
 check "the filter drops autoMode.environment and keeps allow" \
@@ -56,7 +53,22 @@ check "the filter drops an autoMode left empty" \
   strips '{"a":1,"autoMode":{"environment":["h"]}}' '{"a":1}'
 check "the filter drops top-level runtime keys" \
   strips '{"a":1,"feedbackSurveyState":{},"lastChangelogVersion":"1"}' '{"a":1}'
+check "the filter drops Pi's extension changelog versions" \
+  strips '{"a":1,"extensionChangelogVersions":{"x":"1"}}' '{"a":1}'
+check "the filter sorts keys, so a host's key order is not a change" \
+  strips '{"b":{"d":1,"c":2},"a":1}' '{"a":1,"b":{"c":2,"d":1}}'
+
+unsorted_repo=$(repo_with unsorted '{"b":1,"a":2}')
+expect_exit --says "not stored with sorted keys" \
+  "a settings file stored with unsorted keys fails" 1 bash "$unsorted_repo/scripts/config-integrity.sh"
+
+compact_repo=$(repo_with compact '{"a":1}')
+printf '%s\n' '{"a":1}' > "$compact_repo/settings.json"
+git -C "$compact_repo" commit -qam compact
+expect_exit --says "not stored with sorted keys" \
+  "a sorted settings file in another layout fails" 1 bash "$compact_repo/scripts/config-integrity.sh"
+
 check "the README carries the same filter as the script" \
-  grep -qF "$(filter_program)" "$PROJECT_DIR/README.md"
+  grep -qF "'$current'" "$PROJECT_DIR/README.md"
 
 finish

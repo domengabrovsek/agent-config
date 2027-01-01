@@ -71,7 +71,7 @@ Run `npm ci`, then `npm run verify` from the repo root before you open a pull re
 | Config Budget | `npm run check:budget` | The always-loaded word and tag budgets |
 | Extension Tests | `npm test` | `tests/*.test.ts`: the deny gate and the Pi extensions |
 | Type Check | `npm run typecheck` | `tsc --noEmit` over `pi/extensions/`, `hooks/lib/*.ts`, and `tests/*.test.ts`, as `tsconfig.json` sets. The Pi peer packages in the lockfile supply their types, so run `npm ci` first |
-| Config Integrity | `npm run check:config` and `npm run lint:shell` | JSON parses, no runtime keys committed, the git filter declared, shell lint |
+| Config Integrity | `npm run check:config` and `npm run lint:shell` | JSON parses, no runtime keys committed, the git filter declared, settings keys sorted, shell lint |
 | Shell Tests | `npm run test:shell` | Each `tests/*.sh` file: host setup, drift check, shared paths, dispatcher, status line, worktree pruning, every gate, and the prose gate fixtures plus every tracked Markdown file. `scripts/run-shell-tests.sh` runs the files in parallel, prints each log, and lists the failed ones at the end. Under GitHub Actions each log is a collapsible group |
 
 - The agent push gate runs `npm run verify:fast`, which is `npm test` plus the config budget.

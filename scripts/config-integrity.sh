@@ -1,11 +1,12 @@
 #!/bin/bash
 # Integrity gate for the tracked configuration files.
 #
-# Four checks, all cheap enough to run on every PR:
+# Five checks, all cheap enough to run on every PR:
 #   1. every tracked JSON file parses
 #   2. no runtime-written ephemeral state reached a committed settings file
 #   3. .gitattributes still declares the filter that strips it
 #   4. a configured strip filter matches the current one
+#   5. the filtered files are stored with sorted keys
 #
 # Check 2 matters because the strip filter is per-clone: `git config
 # filter.strip-ephemeral-state.clean` has to be set in each checkout, and a
@@ -23,8 +24,8 @@ cd "$ROOT"
 # Dotted key paths the strip filter deletes. Keep in step with the filter
 # command in README.md; this check is what catches a clone that never
 # configured it. Hand-written autoMode rules outside environment are tracked.
-EPHEMERAL_KEYS=(feedbackSurveyState lastChangelogVersion autoMode.environment)
-STRIP_FILTER='jq "del(.feedbackSurveyState, .lastChangelogVersion, .autoMode.environment) | if .autoMode == {} then del(.autoMode) else . end" 2>/dev/null || cat'
+EPHEMERAL_KEYS=(feedbackSurveyState lastChangelogVersion extensionChangelogVersions autoMode.environment)
+STRIP_FILTER='jq -S "del(.feedbackSurveyState, .lastChangelogVersion, .extensionChangelogVersions, .autoMode.environment) | if .autoMode == {} then del(.autoMode) else . end" 2>/dev/null || cat'
 FILTERED_FILES=(settings.json pi/settings.json)
 
 fail=0
@@ -91,6 +92,21 @@ else
   note_fail "this clone's strip filter is stale."
   echo "      git config filter.strip-ephemeral-state.clean '$STRIP_FILTER'" >&2
 fi
+
+echo
+echo "== filtered files keep sorted keys =="
+# Hosts rewrite these files in their own key order. The filter writes sorted
+# keys in jq's layout, so a blob stored any other way shows as modified in
+# every clone that has the filter.
+for f in "${FILTERED_FILES[@]}"; do
+  git cat-file -e "HEAD:$f" 2>/dev/null || continue
+  if git cat-file blob "HEAD:$f" | jq -S . | cmp -s - <(git cat-file blob "HEAD:$f"); then
+    printf '  ok   %s\n' "$f"
+  else
+    printf '  BAD  %s\n' "$f"
+    note_fail "$f is not stored with sorted keys. Run: jq -S . $f > $f.tmp && mv $f.tmp $f"
+  fi
+done
 
 echo
 if [ "$fail" -eq 0 ]; then
