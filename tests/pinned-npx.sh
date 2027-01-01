@@ -22,9 +22,6 @@ unpinned_servers() {
     | "\($name): \($package)"' "$1"
 }
 
-# Commands a project installs for itself, which npx runs from node_modules.
-LOCAL_BINS="tsc"
-
 # unpinned_uses <path>...: each npx call in the tracked text under the paths
 # whose package, the first word that is not a flag, has no exact version. A
 # call with --no-install cannot download, and a shell comment runs nothing.
@@ -34,7 +31,6 @@ unpinned_uses() {
     grep -oE 'npx( +-[^ ]+)* +[^ -][^ `]*' <<< "$line" | while IFS= read -r call; do
       package=${call##* }
       case " $call " in *" --no-install "*) continue ;; esac
-      case " $LOCAL_BINS " in *" $package "*) continue ;; esac
       [[ "$package" =~ @[0-9]+\.[0-9]+\.[0-9]+$ ]] || echo "${line%%:*}:$(cut -d: -f2 <<< "$line"):$call"
     done
   done
@@ -76,8 +72,7 @@ printf '%s\n' \
   '2. `npx pkg@latest docs`' \
   '3. `npx -y pkg@latest docs`' \
   '4. `npx pkg docs`' \
-  '5. `npx tsc --noEmit`' \
-  '6. `npx --no-install pkg docs`' > "$FIXTURE/rules/sample.md"
+  '5. `npx --no-install pkg docs`' > "$FIXTURE/rules/sample.md"
 mkdir -p "$FIXTURE/hooks"
 printf '%s\n' '# A bare `npx pkg` would download it.' 'npx pkg --write' > "$FIXTURE/hooks/sample.sh"
 make_repo "$FIXTURE" >/dev/null
