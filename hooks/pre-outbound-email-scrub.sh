@@ -42,7 +42,7 @@ case "$INPUT" in
   *) exit 0 ;;
 esac
 
-exec python3 -c '
+python3 -c '
 import json, os, re, shlex, sys
 
 REPLACEMENT = "redacted@example.invalid"
@@ -283,3 +283,10 @@ print(json.dumps({"hookSpecificOutput": {
         + " call left the machine. Do not put a real address back.",
 }}))
 ' <<< "$INPUT"
+status=$?
+if [ "$status" -eq 2 ]; then
+  # shellcheck source=lib/block-log.sh
+  . "$(dirname "${BASH_SOURCE[0]}")/lib/block-log.sh"
+  hook_log_block pre-outbound-email-scrub
+fi
+exit "$status"

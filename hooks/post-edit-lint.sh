@@ -131,6 +131,7 @@ esac
 if [ -n "$VIOLATIONS" ]; then
   echo "[post-edit-lint] $FILE" >&2
   echo "$VIOLATIONS" >&2
+  hook_log_block post-edit-lint
   exit 2
 fi
 

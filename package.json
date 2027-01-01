@@ -8,7 +8,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "test": "node --test tests/*.test.ts",
+    "test": "AGENT_HOOK_LOG=/dev/null node --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
     "test:shell": "./scripts/run-shell-tests.sh",
     "check:budget": "./scripts/config-budget.sh",
