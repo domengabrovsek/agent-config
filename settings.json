@@ -369,6 +369,9 @@
   "minimumVersion": "2.1.92",
   "model": "fable",
   "modelSettings": {
+    "claude-fable-5-2": {
+      "effortLevel": "high"
+    },
     "claude-opus-5-5": {
       "effortLevel": "medium"
     },
