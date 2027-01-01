@@ -188,6 +188,51 @@ JSON
 run_stub_gate "$FAST"
 check "a failing verify:fast blocks the push" says "verify:fast FAILED" exited 2
 
+# A check the kernel kills for memory exits 137. The gate records the kill, and
+# the next push is blocked by the record, so the check does not run again.
+OOM="$TEST_ROOT/oom"
+OOM_KILLS="$TEST_ROOT/oom-kills.jsonl"
+make_project "$OOM"
+cat > "$OOM/package.json" <<'JSON'
+{ "name": "probe", "private": true, "scripts": { "verify:fast": "touch ran-fast; kill -9 $$" } }
+JSON
+AGENT_OOM_KILLS="$OOM_KILLS" run_stub_gate "$OOM"
+check "a verify:fast killed for memory blocks the push" exited 2 omits "verify:fast FAILED"
+check "the block says the host killed the check" \
+  says "This host killed \`npm run verify:fast\` for memory at" says "Stop and tell the user"
+check "the block says the push stays blocked" says "The push stays blocked, because verify:fast has not passed."
+check "the kill is recorded once" test "$(wc -l < "$OOM_KILLS" | tr -d ' ')" -eq 1
+
+rm -f "$OOM/ran-fast"
+AGENT_OOM_KILLS="$OOM_KILLS" run_stub_gate "$OOM"
+check "the next push is blocked by the record" exited 2 says "for memory at" says "SKIP_OOM_RETRY_GATE"
+check "the killed check does not run again" not test -e "$OOM/ran-fast"
+
+AGENT_OOM_KILLS="$OOM_KILLS" SKIP_OOM_RETRY_GATE=1 run_stub_gate "$OOM"
+check "the bypass runs the check again, and the push stays blocked" exited 2 test -e "$OOM/ran-fast"
+
+OOM_GUESSED="$TEST_ROOT/oom-guessed"
+make_project "$OOM_GUESSED"
+cat > "$OOM_GUESSED/package.json" <<'JSON'
+{ "name": "probe", "private": true, "scripts": { "typecheck": "kill -9 $$" } }
+JSON
+AGENT_OOM_KILLS="$OOM_KILLS" run_stub_gate "$OOM_GUESSED"
+check "a guessed check killed for memory blocks the same way" \
+  exited 2 says "This host killed \`npm run typecheck\` for memory at"
+
+# A kill the record hook saw in a Bash call blocks the push too.
+OOM_BASH="$TEST_ROOT/oom-bash"
+make_project "$OOM_BASH"
+cat > "$OOM_BASH/package.json" <<'JSON'
+{ "name": "probe", "private": true, "scripts": { "verify:fast": "touch ran-fast" } }
+JSON
+jq -nc --arg d "$OOM_BASH" \
+  '{tool_name: "Bash", tool_input: {command: "npm run verify:fast"}, cwd: $d, error: "Exit code 137\nKilled"}' \
+  | AGENT_OOM_KILLS="$OOM_KILLS" bash "$PROJECT_DIR/hooks/post-oom-kill-record.sh" >/dev/null 2>&1
+AGENT_OOM_KILLS="$OOM_KILLS" run_stub_gate "$OOM_BASH"
+check "a check killed in a Bash call blocks the push without running" \
+  exited 2 says "for memory at" not test -e "$OOM_BASH/ran-fast"
+
 # A stub bun records its arguments, so a pass proves the audit ran through Bun.
 BUNREPO="$TEST_ROOT/bunrepo"
 make_project "$BUNREPO"
