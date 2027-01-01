@@ -1,0 +1,70 @@
+#!/bin/bash
+# Memory kill record: note each check the kernel killed for memory, so
+# pre-oom-retry-gate.sh and pre-push-gate.sh refuse to run it again here.
+#
+# PostToolUseFailure hook for Bash. Claude Code sends the failed call's result
+# in `error`, whose first line is `Exit code N`. A kill is exit 137, or output
+# whose last line ends in "Killed". A call that timed out or was interrupted
+# leaves no record, because Claude Code stopped that one, not the kernel.
+# Only a verify, typecheck, build, lint, or test command is recorded.
+#
+# It adds the refusal message to the agent's context and always exits 0.
+
+# shellcheck source=lib/oom-kill.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/oom-kill.sh"
+
+PAYLOAD=$(cat)
+# Most failed calls are not kills, and leave before any parse.
+case "$PAYLOAD" in
+  *"Exit code 137"*|*Killed*) ;;
+  *) exit 0 ;;
+esac
+
+# shellcheck source=lib/resolve-repo.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/resolve-repo.sh"
+# shellcheck source=lib/context.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/context.sh"
+# shellcheck source=lib/hook.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/hook.sh"
+
+hook_read <<< "$PAYLOAD"
+
+STATUS=""
+LAST=""
+STOPPED=""
+{
+  IFS= read -r -d '' STATUS
+  IFS= read -r -d '' LAST
+  IFS= read -r -d '' STOPPED
+} < <(printf '%s' "$INPUT" | jq -j '
+  (.error // "" | tostring) as $error
+  | ($error | split("\n")) as $lines
+  | [
+      (($lines[0] // "" | capture("^Exit code (?<code>[0-9]+)\\s*$") | .code) // ""),
+      ([$lines[] | select(test("\\S"))] | last // ""),
+      (if .is_interrupt == true or ($error | test("(^|\n)Command timed out")) then "1" else "" end)
+    ]
+  | map(gsub("\u0000"; "") + "\u0000") | add' 2>/dev/null)
+
+[ -n "$STATUS" ] && [ -z "$STOPPED" ] || exit 0
+oom_killed "$STATUS" "$LAST" || exit 0
+
+CHECKS=$(oom_checks "$COMMAND")
+[ -n "$CHECKS" ] || exit 0
+
+DIR=$(resolve_repo_dir "$COMMAND" "$CWD")
+# The cwd after the call may already be the cd target, so a relative cd path resolves twice.
+[ -d "$DIR" ] || DIR="$CWD"
+REPO=$(oom_repo "$DIR")
+[ -n "$REPO" ] || exit 0
+
+HEAD_SHA=$(git -C "$DIR" rev-parse HEAD 2>/dev/null)
+NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+FIRST=""
+while IFS= read -r CHECK; do
+  oom_record "$REPO" "$HEAD_SHA" "$CHECK" "$NOW"
+  [ -n "$FIRST" ] || FIRST="$CHECK"
+done <<< "$CHECKS"
+
+emit_context PostToolUseFailure "[post-oom-kill-record] $(oom_message "$FIRST" "$NOW")"
+exit 0

@@ -7,14 +7,14 @@
 # secret. Location: AGENT_HOOK_LOG, else ~/.cache/agent/hook-blocks.jsonl. A
 # log that cannot be written is skipped, so logging never changes a verdict.
 
-# hook_repo_name <dir>: prints the folder name of the main checkout above
-# <dir>, or nothing. It reads .git itself and runs no git, because a crafted
-# repo can make git wait forever, and a hook that outlives its timeout passes.
-hook_repo_name() {
+# hook_repo_root <dir>: prints the path of the main checkout above <dir>, or
+# nothing. It reads .git itself and runs no git, because a crafted repo can
+# make git wait forever, and a hook that outlives its timeout passes.
+hook_repo_root() {
   local d="$1" line
   while [ -n "$d" ] && [ "$d" != / ] && [ "$d" != . ]; do
     if [ -d "$d/.git" ]; then
-      basename "$d"
+      printf '%s\n' "$d"
       return 0
     fi
     if [ -f "$d/.git" ]; then
@@ -22,14 +22,28 @@ hook_repo_name() {
       case "$line" in
         "gitdir: "*/.git/worktrees/*)
           line=${line#gitdir: }
-          basename "${line%%/.git/worktrees/*}"
+          line=${line%%/.git/worktrees/*}
+          # Git can write the path relative to the worktree.
+          case "$line" in
+            /*) ;;
+            *) line="$d/$line" ;;
+          esac
+          printf '%s\n' "$line"
           ;;
-        *) basename "$d" ;;
+        *) printf '%s\n' "$d" ;;
       esac
       return 0
     fi
     d=$(dirname "$d")
   done
+}
+
+# hook_repo_name <dir>: prints the folder name of that main checkout, or
+# nothing.
+hook_repo_name() {
+  local root
+  root=$(hook_repo_root "$1")
+  [ -z "$root" ] || basename "$root"
 }
 
 # hook_log_block <hook>: appends the line, once per hook run. The repo comes

@@ -1,0 +1,171 @@
+#!/bin/bash
+# Tests for the memory kill record and the memory retry gate:
+# hooks/post-oom-kill-record.sh writes a record when the kernel kills a check,
+# and hooks/pre-oom-retry-gate.sh refuses the same check in the same repo on
+# the same host while the record is fresh. tests/pre-push-gate.sh covers a
+# kill of the push gate's own check.
+
+set -u
+
+PROJECT_DIR=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=lib/harness.sh
+. "$PROJECT_DIR/tests/lib/harness.sh"
+harness_init -P oom-retry-gate
+# shellcheck source=../hooks/lib/oom-kill.sh
+. "$PROJECT_DIR/hooks/lib/oom-kill.sh"
+
+RECORD="$PROJECT_DIR/hooks/post-oom-kill-record.sh"
+GATE="$PROJECT_DIR/hooks/pre-oom-retry-gate.sh"
+KILLS="$TEST_ROOT/cache/oom-kills.jsonl"
+export AGENT_OOM_KILLS="$KILLS"
+OUT=""
+STATUS=0
+
+REPO="$TEST_ROOT/repo"
+make_repo "$REPO"
+git -C "$REPO" worktree add -q "$TEST_ROOT/wt" -b side
+OTHER="$TEST_ROOT/other"
+make_repo "$OTHER"
+HEAD_SHA=$(git -C "$REPO" rev-parse HEAD)
+KILLED=$(printf 'Exit code 137\nsh: line 1: 4242 Killed\n')
+
+diagnose() {
+  echo "    exit ${STATUS:-}, got: ${OUT:-}"
+  [ -f "$KILLS" ] && echo "    records: $(cat "$KILLS")"
+  return 0
+}
+
+# killed <command> <cwd> <error> [is_interrupt]: the record hook on a failed
+# Bash call, as Claude Code reports it.
+# shellcheck disable=SC2034  # the harness's says reads OUT
+killed() {
+  OUT=$(jq -nc --arg c "$1" --arg d "$2" --arg e "$3" --argjson i "${4:-false}" \
+    '{hook_event_name: "PostToolUseFailure", tool_name: "Bash", tool_input: {command: $c}, cwd: $d, error: $e, is_interrupt: $i}' \
+    | bash "$RECORD" 2>&1)
+  STATUS=$?
+}
+
+# retry <command> <cwd>: the gate on a Bash call.
+# shellcheck disable=SC2034  # the harness's says reads OUT
+retry() {
+  OUT=$(payload "$1" "$2" | bash "$GATE" 2>&1)
+  STATUS=$?
+}
+
+records() {
+  if [ -f "$KILLS" ]; then wc -l < "$KILLS" | tr -d ' '; else echo 0; fi
+}
+field() { tail -1 "$KILLS" | jq -r --arg k "$1" '.[$k]'; }
+eq() {
+  if [ "$1" = "$2" ]; then pass "$3"; else echo "    want $2, got $1" >&2; fail "$3"; fi
+}
+# ago <seconds>: the UTC time that many seconds back, as a record holds it.
+ago() { jq -nr --argjson s "$1" 'now - $s | strftime("%Y-%m-%dT%H:%M:%SZ")'; }
+# record_line <time> <host> <repo> <check>: a record written by hand.
+record_line() {
+  jq -nc --arg ts "$1" --arg host "$2" --arg repo "$3" --arg cmd "$(printf '%s' "$4" | oom_hash)" \
+    '{ts: $ts, host: $host, repo: $repo, head: "", cmd: $cmd}'
+}
+
+echo "== what is recorded =="
+retry "npm run typecheck" "$REPO"
+check "a check passes on a host with no record" exited 0
+
+killed "npm run lint" "$REPO" "$(printf 'Exit code 1\nlint failed\n')"
+eq "$(records)" 0 "a failed check that was not killed leaves no record"
+killed "sleep 600" "$REPO" "$KILLED"
+eq "$(records)" 0 "a killed command that is not a check leaves no record"
+killed "npm run typecheck" "$REPO" "$(printf 'Exit code 137\nCommand timed out after 2m 0s\n')"
+eq "$(records)" 0 "a check stopped at the Bash timeout leaves no record"
+killed "npm run typecheck" "$REPO" "$KILLED" true
+eq "$(records)" 0 "an interrupted check leaves no record"
+killed "npm run typecheck" "$REPO" "Killed"
+eq "$(records)" 0 "a failure with no exit code line leaves no record"
+
+killed "npm run typecheck --token=hunter2" "$REPO" "$KILLED"
+check "a killed check is recorded" test "$(records)" -eq 1
+check "the hook exits 0 and tells the agent to stop" exited 0 says "for memory at" says "Stop and tell the user"
+eq "$(field repo)" "$REPO" "the record names the repo's main checkout"
+eq "$(field head)" "$HEAD_SHA" "the record names HEAD"
+eq "$(field host)" "$(oom_host)" "the record names the host"
+check "the record has a UTC time" grep -qE '"ts":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z"' "$KILLS"
+check "the record holds a hash of the command" grep -qE '"cmd":"[0-9a-f]{64}"' "$KILLS"
+check "the record leaves out the command text" not grep -q 'hunter2\|typecheck' "$KILLS"
+eq "$(ls -l "$KILLS" | cut -c1-10)" "-rw-------" "a new record file is private to the user"
+
+rm -f "$KILLS"
+killed "npm run build" "$REPO" "$(printf 'Exit code 1\nnpm error signal SIGKILL\nKilled\n')"
+eq "$(records)" 1 "output that ends in Killed counts as a kill"
+
+echo
+echo "== the retry is refused =="
+rm -f "$KILLS"
+killed "npm run typecheck" "$REPO" "$KILLED"
+retry "npm run typecheck" "$REPO"
+check "the same check in the same repo is refused" exited 2
+check "the message names the kill and its time" says "This host killed \`npm run typecheck\` for memory at $(field ts)"
+check "the message forbids a retry and a way around" says "Do not retry it here, and do not look for a way around it"
+check "the message says to stop and report" says "Stop and tell the user. The work is safe on its branch."
+check "the message names a host with more memory" says "Run the command on a host with more memory."
+check "the message names the bypass" says "(Bypass: SKIP_OOM_RETRY_GATE=1)"
+
+retry "cd $REPO && CI=true npm --silent run typecheck 2>&1 | tail -5" "$TEST_ROOT"
+check "another spelling of the check is refused" exited 2
+retry "npm run lint && npm run typecheck" "$REPO"
+check "the check inside a chain is refused" exited 2
+retry "npm run typecheck" "$TEST_ROOT/wt"
+check "the check is refused in a worktree of the repo" exited 2
+
+echo
+echo "== what is not refused =="
+retry "npm run lint" "$REPO"
+check "a different check passes" exited 0
+retry "ls -la" "$REPO"
+check "a command that is not a check passes" exited 0
+retry "npm run typecheck" "$OTHER"
+check "the same check in another repo passes" exited 0
+retry "cd $OTHER && npm run typecheck" "$REPO"
+check "the same check after cd to another repo passes" exited 0
+
+OUT=$(payload "npm run typecheck" "$REPO" | SKIP_OOM_RETRY_GATE=1 bash "$GATE" 2>&1)
+STATUS=$?
+check "the bypass lets the retry through" exited 0
+
+record_line "$(ago $((OOM_RETRY_WINDOW + 60)))" "$(oom_host)" "$REPO" "npm run typecheck" > "$KILLS"
+retry "npm run typecheck" "$REPO"
+check "a record older than the window does not refuse" exited 0
+record_line "$(ago $((OOM_RETRY_WINDOW - 60)))" "$(oom_host)" "$REPO" "npm run typecheck" > "$KILLS"
+retry "npm run typecheck" "$REPO"
+check "a record inside the window refuses" exited 2
+
+record_line "$(ago 60)" "another-host" "$REPO" "npm run typecheck" > "$KILLS"
+retry "npm run typecheck" "$REPO"
+check "a record from another host does not refuse" exited 0
+
+echo
+echo "== a record file the agent can write =="
+{
+  echo 'not json'
+  echo '{"ts":"$(touch pwned)","host":"x"}'
+  echo '[1, 2]'
+} > "$KILLS"
+retry "npm run typecheck" "$REPO"
+check "lines that are not records refuse nothing" exited 0
+record_line "$(ago 60)" "$(oom_host)" "$REPO" "npm run typecheck" >> "$KILLS"
+retry "npm run typecheck" "$REPO"
+check "a record after such lines still refuses" exited 2
+
+record_line "9999-01-01T00:00:00Z" "$(oom_host)" "$REPO" "npm run typecheck" > "$KILLS"
+retry "npm run typecheck" "$REPO"
+check "a record dated in the future does not refuse" exited 0
+
+rm -f "$KILLS"
+echo "kept" > "$TEST_ROOT/target"
+ln -s "$TEST_ROOT/target" "$KILLS"
+killed "npm run typecheck" "$REPO" "$KILLED"
+eq "$(cat "$TEST_ROOT/target")" kept "a record file that is a link is not written through"
+check "and the hook still exits 0" exited 0
+retry "npm run typecheck" "$REPO"
+check "and a link refuses nothing" exited 0
+
+finish
