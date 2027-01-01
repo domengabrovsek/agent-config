@@ -20,6 +20,7 @@ import registerBridge, {
   buildSessionEndPayload,
   buildSessionStartPayload,
   claimBridge,
+  DISPATCH_TIMEOUT_MS,
   interpretDispatch,
   parseActiveAgent,
   releaseBridge,
@@ -132,13 +133,19 @@ describe('interpretDispatch', () => {
     assert.deepEqual(interpretDispatch('PreToolUse', run(0)), { kind: 'pass' });
   });
 
-  it('treats other exits and timeouts as non-blocking with a notice', () => {
+  it('treats other exits and a timeout after the call as non-blocking with a notice', () => {
     const failed = interpretDispatch('PostToolUse', run(1, '', 'boom'));
     assert.equal(failed.kind, 'pass');
     assert.match(failed.kind === 'pass' ? (failed.notice ?? '') : '', /exit 1.*boom/);
-    const timedOut = interpretDispatch('PreToolUse', run(null, '', '', true));
+    const timedOut = interpretDispatch('PostToolUse', run(null, '', '', true));
     assert.equal(timedOut.kind, 'pass');
     assert.match(timedOut.kind === 'pass' ? (timedOut.notice ?? '') : '', /timed out/);
+  });
+
+  it('blocks a PreToolUse call whose hooks timed out', () => {
+    const outcome = interpretDispatch('PreToolUse', run(null, '', '', true));
+    assert.equal(outcome.kind, 'block');
+    assert.match(outcome.kind === 'block' ? outcome.reason : '', /timed out/);
   });
 });
 
@@ -189,13 +196,13 @@ describe('runDispatcher', () => {
     assert.deepEqual(interpretDispatch('PreToolUse', result), { kind: 'pass', context: 'hi' });
   });
 
-  it('kills a slow dispatcher at the timeout and fails open', async () => {
+  it('kills a slow dispatcher at the timeout and blocks the call', async () => {
     const script = fake('slow.sh', 'sleep 30');
     const started = Date.now();
     const result = await runDispatcher(script, 'PreToolUse', payload, { cwd: dir, timeoutMs: 200 });
     assert.equal(result.timedOut, true);
     assert.ok(Date.now() - started < 5000);
-    assert.equal(interpretDispatch('PreToolUse', result).kind, 'pass');
+    assert.equal(interpretDispatch('PreToolUse', result).kind, 'block');
   });
 
   it('survives a dispatcher that exits without reading stdin', async () => {
@@ -359,6 +366,28 @@ describe('session events through the dispatcher', () => {
     const next = registerFake();
     assert.ok(next.has('session_start') && next.has('tool_call'));
   });
+});
+
+describe('the dispatcher timeout against settings.json', () => {
+  interface RegistryHook {
+    command: string;
+    timeout?: number;
+  }
+  const registry: { hooks: Record<string, { hooks: RegistryHook[] }[]> } = JSON.parse(
+    readFileSync(join(REPO, 'settings.json'), 'utf8'),
+  );
+
+  for (const [event, groups] of Object.entries(registry.hooks)) {
+    it(`outlasts every ${event} hook run in turn`, () => {
+      // The dispatcher runs a command once per call, so a repeated command counts once.
+      const timeouts = new Map(groups.flatMap((group) => group.hooks).map((hook) => [hook.command, hook.timeout ?? 60]));
+      const total = [...timeouts.values()].reduce((sum, seconds) => sum + seconds, 0);
+      assert.ok(
+        DISPATCH_TIMEOUT_MS >= (total + 30) * 1000,
+        `DISPATCH_TIMEOUT_MS must be at least ${total + 30}s for ${event}`,
+      );
+    });
+  }
 });
 
 describe('Claude-only session hooks in settings.json', () => {
