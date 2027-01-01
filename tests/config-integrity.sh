@@ -42,12 +42,9 @@ current=$(sed -n "s/^STRIP_FILTER='\(.*\)'$/\1/p" "$PROJECT_DIR/scripts/config-i
 git -C "$allow_repo" config filter.strip-ephemeral-state.clean "$current"
 expect_exit "the current configured filter passes" 0 bash "$allow_repo/scripts/config-integrity.sh"
 
-# The filter the script prints, minus its `|| cat` fallback, run as git would.
-filter_program() {
-  sed -n "s/^STRIP_FILTER='jq -S \"\(.*\)\" 2>.*/\1/p" "$PROJECT_DIR/scripts/config-integrity.sh"
-}
+# The filter the script prints, run as git would, then put on one line.
 strips() {
-  [ "$(printf '%s' "$1" | jq -cS "$(filter_program)")" = "$2" ]
+  [ "$(printf '%s' "$1" | sh -c "$current" | jq -c .)" = "$2" ]
 }
 
 check "the filter drops autoMode.environment and keeps allow" \
@@ -72,6 +69,6 @@ expect_exit --says "not stored with sorted keys" \
   "a sorted settings file in another layout fails" 1 bash "$compact_repo/scripts/config-integrity.sh"
 
 check "the README carries the same filter as the script" \
-  grep -qF "$(filter_program)" "$PROJECT_DIR/README.md"
+  grep -qF "'$current'" "$PROJECT_DIR/README.md"
 
 finish
