@@ -8,6 +8,9 @@
 # lint/typecheck/knip/test/build/audit run. A push of a branch whose PR
 # already merged blocks after the checks, whatever they decide.
 # Node checks run through the repo's own package manager.
+# A check the kernel killed for memory (exit 137) is recorded, and while the
+# record is fresh the gate blocks without running that check again. The push
+# stays blocked either way. SKIP_OOM_RETRY_GATE=1 makes the gate run it again.
 # Exit code 2 blocks the action and sends the error message to Claude.
 # Bypass with SKIP_PUSH_GATE=1 in the host's environment.
 
@@ -21,6 +24,8 @@
 . "$(dirname "${BASH_SOURCE[0]}")/lib/husky-hooks.sh"
 # shellcheck source=lib/hook.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/hook.sh"
+# shellcheck source=lib/oom-kill.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/oom-kill.sh"
 
 # detect_package_manager <dir>
 # The packageManager field, then the lockfile, walking up to the git top level
@@ -265,10 +270,30 @@ esac
 run_step() {
   local label="$1"
   local cmd="$2"
+  local checks check at nl=$'\n'
+  local unpassed="The push stays blocked, because $label has not passed."
+  checks=$(oom_checks "$cmd")
+  oom_place "$PROJECT_ROOT"
+  # A host that killed this check for memory kills the rerun too, so a fresh
+  # record blocks the push without running it.
+  if [ -n "$checks" ] && [ -n "$OOM_REPO" ] && oom_recent && ! hook_bypass SKIP_OOM_RETRY_GATE; then
+    while IFS= read -r check; do
+      if at=$(oom_fresh_kill "$check"); then
+        oom_block pre-push-gate SKIP_OOM_RETRY_GATE "$check" "$at" "$unpassed"
+      fi
+    done <<< "$checks"
+  fi
   echo "[pre-push-gate] $label..." >&2
   OUT=$(bash -c "$cmd" 2>&1)
   STATUS=$?
   if [ $STATUS -ne 0 ]; then
+    if [ -n "$checks" ] && [ -n "$OOM_REPO" ] && oom_killed "$STATUS" "$OUT"; then
+      at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+      while IFS= read -r check; do
+        oom_record "$(git rev-parse HEAD 2>/dev/null)" "$check" "$at"
+      done <<< "$checks"
+      oom_block pre-push-gate "" "${checks%%"$nl"*}" "$at" "$unpassed"
+    fi
     hook_block pre-push-gate "" "$label FAILED. Fix before pushing:" "$(printf '%s\n' "$OUT" | tail -40)"
   fi
 }

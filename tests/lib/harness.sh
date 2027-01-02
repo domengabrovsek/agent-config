@@ -9,6 +9,8 @@ FAILED=0
 export AGENT_LOCAL_ENV=/dev/null
 # A block in a suite must not reach the developer's block log.
 export AGENT_HOOK_LOG=/dev/null
+# A suite must not read or write the developer's memory kill records.
+export AGENT_OOM_KILLS=/dev/null
 
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com

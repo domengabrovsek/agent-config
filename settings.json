@@ -98,6 +98,18 @@
         "matcher": "Bash"
       }
     ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "command": "HOOK=\"$HOME/.claude/hooks/post-oom-kill-record.sh\"; [ -x \"$HOOK\" ] && exec \"$HOOK\"",
+            "timeout": 10,
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      }
+    ],
     "PreToolUse": [
       {
         "hooks": [
@@ -113,6 +125,16 @@
         "hooks": [
           {
             "command": "HOOK=\"$HOME/.claude/hooks/pre-excluded-command-gate.sh\"; [ -x \"$HOOK\" ] && exec \"$HOOK\"",
+            "timeout": 5,
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "HOOK=\"$HOME/.claude/hooks/pre-oom-retry-gate.sh\"; [ -x \"$HOOK\" ] && exec \"$HOOK\"",
             "timeout": 5,
             "type": "command"
           }
